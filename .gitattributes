@@ -1,0 +1,23 @@
+# Normalise line endings so Windows and macOS/Linux contributors don't fight.
+# Text files are stored with LF in Git.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF (Windows tools expect it).
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files - never touch their bytes.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.keystore binary
+*.jks binary

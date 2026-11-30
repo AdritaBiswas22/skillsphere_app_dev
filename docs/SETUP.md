@@ -1,0 +1,154 @@
+# SkillSphere – Windows Development Setup
+
+Native Windows setup. **Docker and WSL are not required.**
+
+## 1. Required software
+
+| Tool | Version verified | Location / notes |
+|---|---|---|
+| Git | 2.50.0 | `C:\Program Files\Git` |
+| Node.js / npm | 24.22.3 LTS / 11.19.1 | `C:\Program Files\nodejs` (winget id `OpenJS.NodeJS.24`). **Minimum 24.15** for NestJS 12 tooling. npm 11.3 crashed with `Cannot read properties of null (reading 'edgesOut')` and must not be used. |
+| Flutter / Dart | 3.50.1 / 3.14.0 | `E:\dev\flutter` |
+| Java JDK | 21.0.3 | `JAVA_HOME = C:\Program Files\Java\jdk-21`. Flutter builds Android with Android Studio's bundled JBR, which is expected. |
+| Android Studio | 2026.2.2 | `C:\Program Files\Android\Android Studio` |
+| Android SDK | Platforms 36 + 37, Build-Tools 36.0.0, NDK 28.2.13676358 (r28c), Emulator 37.3, Platform-Tools 37.0.3, Command-line Tools 23.0 | `E:\dev\Android\Sdk` |
+| PostgreSQL | 19.0 | `C:\Program Files\PostgreSQL\19`, Windows service `postgresql-x64-19`, port 5432 |
+| pgAdmin 4 | 9.19 | Optional GUI for the database |
+| VS Code | 1.148 | Recommended extensions are listed in `.vscode/extensions.json` |
+
+Visual Studio (C++) is **not** needed. `flutter doctor` flags it only for Windows *desktop* apps, which this project does not build.
+
+## 2. Environment variables (user scope)
+
+| Variable | Value |
+|---|---|
+| `ANDROID_HOME` | `E:\dev\Android\Sdk` |
+| `ANDROID_USER_HOME` | `E:\dev\.android` |
+| `ANDROID_AVD_HOME` | `E:\dev\.android\avd` – required: emulator 37.x does not derive the AVD folder from `ANDROID_USER_HOME` |
+| `JAVA_HOME` | `C:\Program Files\Java\jdk-21` |
+| `Path` additions | `E:\dev\flutter\bin`, `E:\dev\Android\Sdk\platform-tools`, `E:\dev\Android\Sdk\cmdline-tools\latest\bin`, `E:\dev\Android\Sdk\emulator`, `C:\Program Files\PostgreSQL\19\bin` |
+
+After changing environment variables, **close and reopen** VS Code and any terminals so they pick up the new values.
+
+## 3. Android emulator
+
+- AVD: **`SkillSphere_Pixel_8`** (Pixel 8, Android 17 / API 37, Google Play, x86_64, hardware acceleration via WHPX/Hyper-V).
+- Start it with:
+  ```powershell
+  flutter emulators --launch SkillSphere_Pixel_8
+  flutter devices          # should list emulator-5554
+  ```
+- From the emulator, your PC's `localhost` is **`10.0.2.2`**.
+
+## 4. PostgreSQL development database
+
+| Item | Value |
+|---|---|
+| Database | `skillsphere_dev` |
+| Login role | `skillsphere` (LOGIN, CREATEDB – Prisma needs CREATEDB for its shadow database) |
+| Password | Chosen by you. Stored only in `apps/backend/.env`. |
+
+Create them with the non-destructive helper script (it reuses anything that already exists):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\dev\skillsphere\scripts\setup-database.ps1
+```
+
+Check the server without a password:
+
+```powershell
+pg_isready -h localhost -p 5432
+Get-Service postgresql-x64-19
+```
+
+## 5. Backend (apps/backend)
+
+### First-time setup
+
+```powershell
+cd C:\dev\skillsphere\apps\backend
+npm install            # installs packages and runs `prisma generate`
+```
+
+`apps/backend/.env` must contain `DATABASE_URL` (written by `scripts/setup-database.ps1`). Every other setting has a safe default; see `.env.example`.
+
+### Run
+
+```powershell
+npm run start:dev      # development, auto-reload
+```
+
+Expected log lines:
+
+```
+LOG [PrismaService] Connected to PostgreSQL
+LOG [Bootstrap] API ready at http://localhost:3000/api/v1
+LOG [Bootstrap] Swagger docs at http://localhost:3000/api/docs
+```
+
+Check it yourself:
+
+- Browser: http://localhost:3000/api/v1/health → `"status": "ok"`, `"database": { "status": "up" }`
+- Browser: http://localhost:3000/api/docs → Swagger UI
+- PowerShell: `Invoke-RestMethod http://localhost:3000/api/v1/health`
+
+### Test and quality checks
+
+```powershell
+npm test               # unit tests
+npm run test:e2e       # end-to-end tests (needs PostgreSQL running)
+npm run typecheck
+npm run lint
+npx prettier --check "src/**/*.ts" "test/**/*.ts"
+```
+
+### npm security notes
+
+- npm 11.19 blocks package install scripts unless approved. `package.json` → `allowScripts` approves `prisma` and `@prisma/engines` (Prisma's own setup and migration engine) and denies `@scarf/scarf` (install analytics pulled in by Swagger UI).
+- `package.json` → `overrides` forces `effect@3.22.5` inside `@prisma/config` to fix advisory GHSA-7589-6fvf-x4pw (ReDoS in `effect` ≤ 3.22.0). Remove the override once Prisma ships a patched `effect`.
+- Prisma packages are pinned to exactly `7.10.1`; the CLI and client must always match. npm's `latest` tag for `prisma` points to an 8.0 release candidate, which we deliberately avoid.
+
+### What we removed from the NestJS 12 starter, and why
+
+The NestJS 12 CLI adds `@nestjs/observe` (a hosted telemetry service), `@nestjs/mau` plus a `deploy` script (paid cloud hosting) and AI-agent instruction files. None are part of the SkillSphere stack, the first two send data to or deploy to third-party services, so they were not included. `prisma init` likewise installs AI-agent skill folders; it was run in a scratch folder and only its config template was used.
+
+## 6. Verification checklist
+
+```powershell
+git --version
+node --version; npm --version
+flutter doctor -v          # Flutter, Android toolchain, licenses: all OK
+flutter emulators          # lists SkillSphere_Pixel_8
+psql --version             # psql (PostgreSQL) 19.0
+pg_isready -h localhost -p 5432
+```
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `flutter emulators` shows none | Check that `ANDROID_AVD_HOME` is set, then reopen the terminal. |
+| `psql` not recognised | Reopen the terminal. Check that `C:\Program Files\PostgreSQL\19\bin` is in the user `Path`. |
+| `npm` "running scripts is disabled" | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` (already set on this machine). |
+| First Android build is slow | Normal. Gradle downloads its dependencies once. |
+| Gradle: `sdkmanager did not install NDK …` / `Package ndk not found` | Command-line Tools 23 forward `sdkmanager` to the new `android` CLI, which mis-reads the old `ndk;<version>` syntax. Install the NDK with the new syntax: `E:\dev\Android\Sdk\cmdline-tools\latest\bin\android.exe sdk install ndk/<version>`. |
+| `adb: device 'emulator-5554' not found` mid-build | The emulator closed under memory pressure (this PC has 16 GB RAM). Restart it with `flutter emulators --launch SkillSphere_Pixel_8` and run again. Close unused apps during the first big build. |
+| Backend won't start: `Invalid environment configuration` | The message lists which variable is wrong. Compare `.env` with `.env.example`. |
+| Health shows `"database": { "status": "down" }` (HTTP 503) | Check that the `postgresql-x64-19` service is running (`Get-Service postgresql-x64-19`) and `DATABASE_URL` is correct. |
+| `Cannot find module '../generated/prisma/client.js'` | Run `npm run prisma:generate` (the generated client is not committed). |
+| `EADDRINUSE: port 3000` | Another process uses port 3000. Stop it or set `PORT=3001` in `.env`. |
+| Sending SDK-manager commands from scripts | `sdkmanager` still works but prints a deprecation warning. The modern equivalent is `android sdk list` / `android sdk install <pkg>/<version>`. |
+| Phone or emulator can't reach the backend | Use `10.0.2.2` on the emulator. On a real phone use the PC's LAN IP, or `adb reverse tcp:3000 tcp:3000`. Allow Node.js through Windows Firewall on private networks. |
+
+## 8. Change log of machine configuration (2026-12-01)
+
+- Upgraded Node.js 24.2.0 → 24.22.3 LTS (npm 11.3.0 → 11.19.1) with `winget upgrade --id OpenJS.NodeJS.24`, approved by the user.
+
+- Copied the Android SDK from `%LOCALAPPDATA%\Android\Sdk` to `E:\dev\Android\Sdk` to match the existing `ANDROID_HOME`. Verified: 28,412 files, identical size and hashes. The old copy is still on C: pending removal.
+- Pointed Android Studio at the new SDK (`%APPDATA%\Google\AndroidStudio2026.2.2\options\android.sdk.path.xml` and `jdk.table.xml`). Backups were saved alongside with the suffix `.bak-2026-12-01`.
+- Installed Android SDK Command-line Tools 23.0 (official zip, SHA-1 verified) into `E:\dev\Android\Sdk\cmdline-tools\latest`.
+- Added the user variable `ANDROID_AVD_HOME` and appended the PostgreSQL `bin` folder to the user `Path`. The previous values are backed up in `%USERPROFILE%\env-backup-2026-12-01.txt`.
+- Created the AVD `SkillSphere_Pixel_8`.
+- Installed NDK 28.2.13676358 (required by Flutter's Android build). Gradle auto-installed Android SDK Platform 36.
+- Verified a sample Flutter app builds, installs and runs on `SkillSphere_Pixel_8`.
+- Created the role `skillsphere` (LOGIN, CREATEDB) and the database `skillsphere_dev` (UTF-8, owned by `skillsphere`) with `scripts/setup-database.ps1`. `DATABASE_URL` is stored in the git-ignored `apps/backend/.env`.

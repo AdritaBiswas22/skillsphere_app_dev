@@ -1,0 +1,64 @@
+# SkillSphere – Development Progress
+
+Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
+
+## Phase 0 – Environment setup ✅ (verified 2026-12-01)
+
+- [x] 0.1 Inspect environment and produce a diagnostic report
+- [x] 0.2 Android Studio & SDK
+  - [x] SDK consolidated at `E:\dev\Android\Sdk` (copied, 28,412 files and hashes verified; Android Studio repointed)
+  - [x] Command-line Tools 23.0 installed (SHA-1 verified)
+  - [x] NDK 28.2.13676358 installed; Platform 36 auto-installed by Gradle
+  - [x] `flutter doctor`: Android toolchain OK, all licenses accepted
+  - [ ] Remove the old SDK copy at `%LOCALAPPDATA%\Android\Sdk` (**awaiting user approval**)
+- [x] 0.3 Android emulator
+  - [x] AVD `SkillSphere_Pixel_8` (Pixel 8, Android 17 / API 37, x86_64, Google Play)
+  - [x] `ANDROID_AVD_HOME` configured; `flutter emulators` and `flutter devices` detect it
+  - [x] Sample Flutter app built, installed and launched (screenshot verified)
+- [x] 0.4 PostgreSQL
+  - [x] PostgreSQL 19.0 already installed; service `postgresql-x64-19` running, automatic start
+  - [x] PostgreSQL `bin` on user `Path`; `psql --version` → 19.0
+  - [x] Role `skillsphere` (LOGIN, CREATEDB) + database `skillsphere_dev` (UTF-8) created
+  - [x] Connection verified: `current_database = skillsphere_dev`, `current_user = skillsphere`
+- [x] 0.5 Final verification (flutter doctor -v, devices, versions, pg_isready, DB login)
+- [x] 0.6 Workspace initialised
+  - [x] Monorepo folders, Git repository (`main`, no commits yet)
+  - [x] `.gitignore` (verified `apps/backend/.env` is ignored), `.gitattributes`, `.editorconfig`, `.vscode/extensions.json`
+  - [x] `README.md`, `docs/ARCHITECTURE.md`, `docs/SETUP.md`, this file
+
+## Phase 1 – Backend foundation ✅ (verified 2026-12-01)
+
+- [x] Prerequisite: Node.js upgraded 24.2.0 → 24.22.3 LTS (NestJS 12 needs ≥ 24.15; npm 11.3 install crash fixed)
+- [x] 1.1 NestJS 12.6 app initialised (ES modules, TypeScript 6.0); bare server started and answered HTTP
+- [x] 1.2 Dependencies installed and pinned; `npm audit` → 0 vulnerabilities
+  - Runtime: `@nestjs/config`, `zod`, `class-validator`, `class-transformer`, `@nestjs/swagger`, `helmet`, `@nestjs/throttler`, `@prisma/client` + `@prisma/adapter-pg` (7.10.1)
+  - Dev: `prisma` (7.10.1), `dotenv`, plus the NestJS 12 defaults (Vitest, oxlint, Prettier, Supertest)
+- [x] 1.3 Modular architecture: `config/`, `common/{filters,middleware,guards,decorators,interceptors,pipes}`, `prisma/`, `health/`, `modules/*` placeholders
+- [x] 1.4 Environment configuration: Zod-validated `.env` (port, DB URL, CORS, Swagger, throttling, health timeout); `.env.example` committed
+- [x] 1.5 Prisma 7 configured (`prisma.config.ts`, `schema.prisma`, generated client); global `PrismaService` connects at startup
+- [x] 1.6 `/api/v1` prefix, helmet security headers, CORS allow-list, global `ValidationPipe`, rate limiting
+- [x] 1.7 `GET /api/v1/health` → 200 `{status, timestamp, uptimeSeconds, environment, database{status, latencyMs}}`; 503 when the DB is down
+- [x] 1.8 Swagger UI at `http://localhost:3000/api/docs`, OpenAPI JSON at `/api/docs-json`
+- [x] 1.9 Logging (NestJS logger, JSON in production, per-request log line) and global exception filter (consistent error JSON, no leaked internals)
+- [x] 1.10 Verification
+  - [x] TypeScript typecheck and `nest build` pass
+  - [x] oxlint: 15 files, 111 rules, 0 problems; Prettier check passes
+  - [x] Unit tests: 9/9 passed (env validation, health service up/down/timeout)
+  - [x] E2E tests: 9/9 passed (real DB health 200, helmet headers, CORS allow/deny, prefix, 404 format, Swagger UI + spec, simulated DB outage → 503)
+  - [x] Live server: health 200 with DB up (3 ms), Swagger 200, 404 error format, security headers checked with curl
+
+## Roadmap
+
+- [ ] Phase 2 – Database design (University, UniversityDomain, User, RefreshToken, Profile, Skill, SkillCategory)
+- [ ] Phase 3 – Authentication (register, login, logout, JWT, refresh, hashing, forgot password, email verification)
+- [ ] Phase 4 – Flutter foundation
+- [ ] Phase 5 – Mobile authentication
+- [ ] Phase 6 – Student profiles and skills
+- [ ] Phase 7 – Skill discovery
+- [ ] Phase 8 – Learning sessions
+- [ ] Phase 9 – Chat
+- [ ] Phase 10 – Notifications, Redis, BullMQ
+- [ ] Phase 11 – Reviews and learning credits
+- [ ] Phase 12 – Admin dashboard
+- [ ] Phase 13 – Testing and security
+- [ ] Phase 14 – Deployment

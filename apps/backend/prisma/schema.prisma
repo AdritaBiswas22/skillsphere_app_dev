@@ -1,0 +1,16 @@
+// SkillSphere database schema.
+// Docs: https://pris.ly/d/prisma-schema
+//
+// Phase 1 only sets up the connection. Tables (models) are added in Phase 2:
+// University, UniversityDomain, User, RefreshToken, Profile, Skill, SkillCategory.
+
+generator client {
+  provider = "prisma-client"
+  // Generated, type-safe database code. Git-ignored; rebuilt by `npm run prisma:generate`.
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // The connection URL is configured in prisma.config.ts (read from .env).
+}

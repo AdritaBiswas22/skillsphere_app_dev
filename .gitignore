@@ -1,0 +1,58 @@
+# =============================================================
+# SkillSphere - root .gitignore
+# Anything listed here is NEVER committed to Git.
+# =============================================================
+
+# ---------- Secrets (most important section) ----------
+# Real environment files hold passwords and keys.
+.env
+.env.*
+# ...but the safe templates ARE committed:
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+key.properties
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+
+# ---------- Node.js (backend + admin) ----------
+node_modules/
+dist/
+coverage/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ---------- Flutter / Dart (mobile) ----------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+# Local mobile settings (API URL etc.); the example file is committed
+apps/mobile/env/*.json
+!apps/mobile/env/*.example.json
+
+# ---------- Uploads saved to local disk during development ----------
+apps/backend/uploads/
+
+# ---------- Editors / OS ----------
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ---------- Logs ----------
+*.log
+logs/

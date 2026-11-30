@@ -1,0 +1,17 @@
+# Backend-specific ignores (the root .gitignore also applies).
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build output and dependencies
+node_modules/
+dist/
+coverage/
+
+# Prisma generated client (rebuilt with `npm run prisma:generate`)
+/src/generated/
+
+# Local file uploads during development
+/uploads/
