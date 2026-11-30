@@ -47,9 +47,35 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] E2E tests: 9/9 passed (real DB health 200, helmet headers, CORS allow/deny, prefix, 404 format, Swagger UI + spec, simulated DB outage → 503)
   - [x] Live server: health 200 with DB up (3 ms), Swagger 200, 404 error format, security headers checked with curl
 
+## Housekeeping (2026-12-01)
+
+- [x] Re-verified that Android Studio, Flutter, `ANDROID_HOME`, adb and the emulator all use `E:\dev\Android\Sdk`; a clean Flutter build ran on the emulator
+- [x] Old SDK copy at `%LOCALAPPDATA%\Android\Sdk` deleted (approved by the user; 4.17 GB freed)
+- [x] Git checked (secrets, generated files and build output ignored); first commit `3d0ee8a` created (approved by the user)
+
+## Phase 2 – Database design ✅ (verified 2026-12-01)
+
+- [x] 2.1 Inspected the NestJS 12 / Prisma 7.10.1 setup and Prisma 7 migration and seed conventions; confirmed `skillsphere_dev` was empty
+- [x] 2.2 Schema: `University`, `UniversityDomain`, `User`, `RefreshToken`, `Profile`, `SkillCategory`, `Skill`, plus the `UserSkill` join table (needed for many teach/learn skills per student)
+  - [x] UUID v7 primary keys, `snake_case` table and column mapping, `timestamptz` timestamps
+  - [x] Enums: `UserRole`, `UserStatus`, `StudyLevel`, `UserSkillType`, `ProficiencyLevel`
+  - [x] 7 foreign keys (Cascade where data belongs to its parent, Restrict to protect students' data), 10 unique and 8 regular indexes
+  - [x] 6 hand-written CHECK constraints (lower-case email, Argon2id-only password hashes, SHA-256-only refresh-token hashes, domain format, ISO country code, year of study range)
+- [x] 2.3 First migration `20261130205243_init_core_schema`: created with `--create-only`, reviewed (no DROP/TRUNCATE/DELETE), applied with `migrate deploy` (no reset possible)
+  - [x] `migrate status`: up to date; `migrate diff`: no drift; `migrate dev --create-only` probe produced an empty migration (moved out of the project)
+- [x] 2.4 Argon2id helper (`src/common/security/password-hash.ts`, OWASP parameters), shared with Phase 3
+- [x] 2.5 University email-domain matching rules (`src/modules/universities/email-domain.ts`): exact and sub-domain matches, look-alike protection
+- [x] 2.6 Seed (`prisma/seed.ts`): 4 universities, 5 domains, 7 categories, 26 skills, 6 accounts with profiles, 17 skill listings. All fictional, on `.example` domains. Create-only, transactional, refuses to run in production, self-checks domain resolution. A second run changed nothing.
+- [x] 2.7 Verification
+  - [x] `prisma validate`, `prisma generate`, migration status and drift check
+  - [x] TypeScript typecheck, `nest build`, oxlint (21 files, 0 problems), Prettier
+  - [x] Unit tests: 25/25 (adds Argon2id hashing ×4, email-domain rules ×12)
+  - [x] E2E tests: 30/30 (adds 21 database tests: relationships, cascades, unique, CHECK and Restrict constraints, and a check that the database is left unchanged)
+  - [x] Live server: health 200 with the new schema
+
 ## Roadmap
 
-- [ ] Phase 2 – Database design (University, UniversityDomain, User, RefreshToken, Profile, Skill, SkillCategory)
+- [x] Phase 2 – Database design (see above)
 - [ ] Phase 3 – Authentication (register, login, logout, JWT, refresh, hashing, forgot password, email verification)
 - [ ] Phase 4 – Flutter foundation
 - [ ] Phase 5 – Mobile authentication

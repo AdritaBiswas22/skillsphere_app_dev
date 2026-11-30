@@ -1,8 +1,10 @@
-// SkillSphere database schema.
+// SkillSphere database schema (Prisma ORM 7).
 // Docs: https://pris.ly/d/prisma-schema
 //
-// Phase 1 only sets up the connection. Tables (models) are added in Phase 2:
-// University, UniversityDomain, User, RefreshToken, Profile, Skill, SkillCategory.
+// Naming: models/fields are PascalCase/camelCase in TypeScript and are mapped
+// to snake_case tables/columns in PostgreSQL with @@map / @map.
+// IDs: UUID v7 (time-ordered, safe to expose in URLs, index-friendly).
+// Times: timestamptz with millisecond precision.
 
 generator client {
   provider = "prisma-client"
@@ -13,4 +15,262 @@ generator client {
 datasource db {
   provider = "postgresql"
   // The connection URL is configured in prisma.config.ts (read from .env).
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// What a user is allowed to do.
+enum UserRole {
+  STUDENT
+  ADMIN
+
+  @@map("user_role")
+}
+
+/// Lifecycle of an account.
+enum UserStatus {
+  /// Registered, university email not verified yet.
+  PENDING_VERIFICATION
+  /// Verified and allowed to use the platform.
+  ACTIVE
+  /// Blocked by an admin (e.g. after reports).
+  SUSPENDED
+  /// Closed by the user. Kept for history (reviews, sessions) instead of deleting.
+  DEACTIVATED
+
+  @@map("user_status")
+}
+
+/// Level of study shown on a profile.
+enum StudyLevel {
+  UNDERGRADUATE
+  POSTGRADUATE
+  DOCTORAL
+  OTHER
+
+  @@map("study_level")
+}
+
+/// Whether a user offers to teach a skill or wants to learn it.
+enum UserSkillType {
+  TEACH
+  LEARN
+
+  @@map("user_skill_type")
+}
+
+/// Self-assessed proficiency in a skill.
+enum ProficiencyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+
+  @@map("proficiency_level")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Universities
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// A participating university. Students are linked to one through their verified email domain.
+model University {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  name       String   @db.VarChar(200)
+  /// Short display name, e.g. "NBU".
+  shortName  String?  @map("short_name") @db.VarChar(30)
+  /// URL-friendly unique identifier, e.g. "northbridge-university".
+  slug       String   @unique @db.VarChar(100)
+  /// ISO 3166-1 alpha-2 country code, e.g. "GB".
+  country    String   @db.Char(2)
+  city       String?  @db.VarChar(100)
+  websiteUrl String?  @map("website_url") @db.VarChar(255)
+  logoUrl    String?  @map("logo_url") @db.VarChar(500)
+  /// Inactive universities stay in the database but accept no new registrations.
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  domains UniversityDomain[]
+  users   User[]
+
+  @@unique([name, country])
+  @@map("universities")
+}
+
+/// An email domain owned by a university (e.g. "student.northbridge.example").
+/// Registration extracts the domain from the email address and looks it up here.
+model UniversityDomain {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  universityId    String   @map("university_id") @db.Uuid
+  /// Lower-case domain without "@". Globally unique: one domain belongs to exactly one university.
+  domain          String   @unique @db.VarChar(253)
+  /// When true, sub-domains also match (e.g. "cs.northbridge.example" for "northbridge.example").
+  allowSubdomains Boolean  @default(false) @map("allow_subdomains")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  university University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@index([universityId])
+  @@map("university_domains")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Users & authentication
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Account and login identity. Public-facing details live in Profile.
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  /// Always stored lower-case (enforced by a CHECK constraint in the migration).
+  email           String     @unique @db.VarChar(254)
+  /// Argon2id hash. The plain-text password is never stored.
+  passwordHash    String     @map("password_hash") @db.VarChar(255)
+  role            UserRole   @default(STUDENT)
+  status          UserStatus @default(PENDING_VERIFICATION)
+  /// Set when the user proves they own the university email address.
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  /// Null for platform admins who are not students.
+  universityId    String?    @map("university_id") @db.Uuid
+  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// Restrict: a university with students cannot be deleted (deactivate it instead).
+  university    University?    @relation(fields: [universityId], references: [id], onDelete: Restrict)
+  profile       Profile?
+  refreshTokens RefreshToken[]
+  skills        UserSkill[]
+
+  @@index([universityId])
+  @@index([status])
+  @@map("users")
+}
+
+/// One row per issued refresh token (one per logged-in device).
+/// Only a SHA-256 hash of the token is stored, so a database leak cannot be used to log in.
+model RefreshToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  /// SHA-256 hex digest of the token sent to the client.
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  /// All tokens created by rotating the same login share a family. Re-use of an
+  /// already-rotated token revokes the whole family (token theft detection).
+  familyId  String    @map("family_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// Shown on a "logged-in devices" screen.
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  ipAddress String?   @map("ip_address") @db.Inet
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+/// Public profile, one per user. Kept separate from User so API responses
+/// that show profiles can never accidentally include login data.
+model Profile {
+  /// Shared primary key: the profile's id IS the user's id (strict one-to-one).
+  userId         String      @id @map("user_id") @db.Uuid
+  firstName      String      @map("first_name") @db.VarChar(60)
+  lastName       String      @map("last_name") @db.VarChar(60)
+  /// Name shown to other students.
+  displayName    String      @map("display_name") @db.VarChar(60)
+  /// One-line summary, e.g. "CS student who loves teaching Python".
+  headline       String?     @db.VarChar(120)
+  bio            String?     @db.Text
+  avatarUrl      String?     @map("avatar_url") @db.VarChar(500)
+  fieldOfStudy   String?     @map("field_of_study") @db.VarChar(120)
+  studyLevel     StudyLevel? @map("study_level")
+  /// 1-10 (checked in the migration).
+  yearOfStudy    Int?        @map("year_of_study") @db.SmallInt
+  /// IANA time zone (e.g. "Europe/London"); needed to schedule sessions across universities.
+  timezone       String      @default("UTC") @db.VarChar(64)
+  /// ISO 639-1 language codes the student can teach/learn in, e.g. {en,bn}.
+  languages      String[]    @default([]) @db.VarChar(8)
+  /// Hidden from search/discovery when false.
+  isDiscoverable Boolean     @default(true) @map("is_discoverable")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Skills
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Top-level grouping for skills, e.g. "Programming & Tech".
+model SkillCategory {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  slug        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(500)
+  /// Name of the icon the apps should display, e.g. "code".
+  icon        String?  @db.VarChar(50)
+  /// Display order in the apps (lower first).
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  skills Skill[]
+
+  @@map("skill_categories")
+}
+
+/// A skill students can teach or learn, e.g. "Python".
+model Skill {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  categoryId  String   @map("category_id") @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  slug        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(500)
+  /// Admins can hide a skill without deleting it (it may still be referenced).
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// Restrict: a category that still has skills cannot be deleted.
+  category   SkillCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  userSkills UserSkill[]
+
+  @@index([categoryId])
+  @@map("skills")
+}
+
+/// Join table: "this user TEACHES / LEARNS this skill at this level".
+/// Gives students many teachable and many learnable skills (many-to-many).
+/// Future learning sessions will reference a TEACH entry as the offer being booked.
+model UserSkill {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  skillId     String           @map("skill_id") @db.Uuid
+  type        UserSkillType
+  level       ProficiencyLevel
+  /// Optional details, e.g. "Can help with data analysis using pandas".
+  description String?          @db.VarChar(500)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Restrict: a skill in use cannot be deleted (deactivate it instead).
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  /// A user can list a skill at most once per type.
+  @@unique([userId, skillId, type])
+  /// Discovery: "who TEACHES Python?"
+  @@index([skillId, type])
+  @@map("user_skills")
 }

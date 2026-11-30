@@ -68,9 +68,22 @@ Get-Service postgresql-x64-19
 ```powershell
 cd C:\dev\skillsphere\apps\backend
 npm install            # installs packages and runs `prisma generate`
+npm run prisma:deploy  # creates/updates the tables (applies migrations; never resets)
+npm run db:seed        # fictional demo data (only creates missing rows)
 ```
 
-`apps/backend/.env` must contain `DATABASE_URL` (written by `scripts/setup-database.ps1`). Every other setting has a safe default; see `.env.example`.
+`apps/backend/.env` must contain `DATABASE_URL` (written by `scripts/setup-database.ps1`). Every other setting has a safe default; see `.env.example`. `SEED_USER_PASSWORD` (optional, at least 12 characters) sets the password of the demo accounts. Without it, demo accounts get random, unusable passwords.
+
+### Changing the database schema safely
+
+1. Edit `prisma/schema.prisma`.
+2. `npm run prisma:migrate:create -- --name describe_the_change`. This writes `prisma/migrations/<timestamp>_describe_the_change/migration.sql` and does **not** touch the database.
+3. Open the SQL and review it. Stop and ask if it contains `DROP`, `TRUNCATE` or `ALTER ... TYPE` on columns with data.
+4. `npm run prisma:deploy` applies it. It never resets, prompts or deletes data.
+5. `npm run prisma:generate` regenerates the client.
+6. Check with `npm run prisma:status` (should say "up to date").
+
+Avoid `prisma migrate reset` and `prisma db push` on a database whose data you want to keep. Both can delete data.
 
 ### Run
 
@@ -99,12 +112,14 @@ npm test               # unit tests
 npm run test:e2e       # end-to-end tests (needs PostgreSQL running)
 npm run typecheck
 npm run lint
-npx prettier --check "src/**/*.ts" "test/**/*.ts"
+npx prettier --check "src/**/*.ts" "test/**/*.ts" "prisma/**/*.ts" prisma.config.ts
 ```
+
+The database e2e tests (`test/database.e2e-spec.ts`) run every test inside a transaction that is always rolled back, and finally check that row counts are unchanged. They are safe to run against your development database.
 
 ### npm security notes
 
-- npm 11.19 blocks package install scripts unless approved. `package.json` → `allowScripts` approves `prisma` and `@prisma/engines` (Prisma's own setup and migration engine) and denies `@scarf/scarf` (install analytics pulled in by Swagger UI).
+- npm 11.19 blocks package install scripts unless approved. `package.json` → `allowScripts` approves `prisma` and `@prisma/engines` (Prisma's own setup and migration engine). It denies `@scarf/scarf` (install analytics pulled in by Swagger UI) and `esbuild` (its postinstall only re-checks a binary that is already installed; `tsx` works without it).
 - `package.json` → `overrides` forces `effect@3.22.5` inside `@prisma/config` to fix advisory GHSA-7589-6fvf-x4pw (ReDoS in `effect` ≤ 3.22.0). Remove the override once Prisma ships a patched `effect`.
 - Prisma packages are pinned to exactly `7.10.1`; the CLI and client must always match. npm's `latest` tag for `prisma` points to an 8.0 release candidate, which we deliberately avoid.
 
