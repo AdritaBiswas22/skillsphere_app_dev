@@ -56,3 +56,6 @@ Desktop.ini
 # ---------- Logs ----------
 *.log
 logs/
+
+# ---------- Local developer tools (downloaded binaries, e.g. Mailpit) ----------
+tools/

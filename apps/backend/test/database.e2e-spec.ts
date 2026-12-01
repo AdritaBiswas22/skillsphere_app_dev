@@ -38,6 +38,7 @@ describe('Database schema (e2e): relationships and constraints', () => {
     users: await prisma.user.count(),
     profiles: await prisma.profile.count(),
     refreshTokens: await prisma.refreshToken.count(),
+    oneTimeTokens: await prisma.oneTimeToken.count(),
     skillCategories: await prisma.skillCategory.count(),
     skills: await prisma.skill.count(),
     userSkills: await prisma.userSkill.count(),
@@ -135,8 +136,7 @@ describe('Database schema (e2e): relationships and constraints', () => {
         universityId: university.id,
         profile: {
           create: {
-            firstName: 'Test',
-            lastName: 'Student',
+            fullName: 'Test Student',
             displayName: 'Test S.',
           },
         },
@@ -353,8 +353,7 @@ describe('Database schema (e2e): relationships and constraints', () => {
         await tx.profile.create({
           data: {
             userId: fx.user.id,
-            firstName: 'Dup',
-            lastName: 'Dup',
+            fullName: 'Duplicate Profile',
             displayName: 'Dup',
           },
         });
@@ -488,6 +487,65 @@ describe('Database schema (e2e): relationships and constraints', () => {
           data: { yearOfStudy: 4 },
         });
       });
+    });
+
+    it('rejects a raw email token but accepts its SHA-256 digest (one_time_tokens)', async () => {
+      const base = {
+        purpose: 'EMAIL_VERIFICATION' as const,
+        expiresAt: new Date(Date.now() + 60_000),
+      };
+      await expectCheckViolation(async (tx) => {
+        const fx = await createFixture(tx);
+        await tx.oneTimeToken.create({
+          data: {
+            ...base,
+            userId: fx.user.id,
+            tokenHash:
+              'raw-email-token-not-a-hash-0123456789abcdefghijklmnopqrstuvwx',
+          },
+        });
+      }, 'one_time_tokens_token_hash_sha256');
+
+      await inRollback(async (tx) => {
+        const fx = await createFixture(tx);
+        await tx.oneTimeToken.create({
+          data: {
+            ...base,
+            userId: fx.user.id,
+            tokenHash: sha256Hex('raw-email-token'),
+          },
+        });
+      });
+    });
+
+    it('requires revoked_at and revoked_reason to be set together', async () => {
+      const token = () => ({
+        tokenHash: sha256Hex(randomUUID()),
+        familyId: randomUUID(),
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      await expectCheckViolation(async (tx) => {
+        const fx = await createFixture(tx);
+        await tx.refreshToken.create({
+          data: { ...token(), userId: fx.user.id, revokedAt: new Date() },
+        });
+      }, 'refresh_tokens_revoked_reason_consistent');
+      await expectCheckViolation(async (tx) => {
+        const fx = await createFixture(tx);
+        await tx.refreshToken.create({
+          data: { ...token(), userId: fx.user.id, revokedReason: 'LOGOUT' },
+        });
+      }, 'refresh_tokens_revoked_reason_consistent');
+    });
+
+    it('rejects a blank full name', async () => {
+      await expectCheckViolation(async (tx) => {
+        const fx = await createFixture(tx);
+        await tx.profile.update({
+          where: { userId: fx.user.id },
+          data: { fullName: '   ' },
+        });
+      }, 'profiles_full_name_not_blank');
     });
   });
 

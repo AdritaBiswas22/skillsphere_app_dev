@@ -72,11 +72,38 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] Unit tests: 25/25 (adds Argon2id hashing ×4, email-domain rules ×12)
   - [x] E2E tests: 30/30 (adds 21 database tests: relationships, cascades, unique, CHECK and Restrict constraints, and a check that the database is left unchanged)
   - [x] Live server: health 200 with the new schema
+- [x] Phase 2 committed as `74e4442` (approved by the user)
+
+## Phase 3 – Authentication ✅ (verified 2026-12-01)
+
+- [x] 3.1 Inspected existing code; reused Argon2id hashing, email-domain rules, PrismaService, global rate limiter and error filter
+- [x] 3.2 Design approved by the user: one-time token table, `revoked_reason`, `full_name`, enumeration-safe duplicate registration, Mailpit
+- [x] 3.3 Migration `20261201053918_add_auth_tokens_and_full_name`: created with `--create-only`, hand-edited (`full_name` added safely and filled for the 6 existing profiles), applied with `migrate deploy`; no drift; seed and Phase 2 tests updated
+- [x] 3.4 Packages: `@nestjs/jwt` 12.0.5, `nodemailer` 10.6.1 (exact pins, 0 vulnerabilities, no install scripts)
+- [x] 3.5 Mailpit v1.34.0 (SHA-256 verified, localhost only) + `scripts/start-mailpit.ps1`; `tools/` git-ignored
+- [x] 3.6 Config: JWT secret (generated into `.env`, hidden), token lifetimes, rate limits, mail settings; non-local SMTP refused outside production
+- [x] 3.7 Security helpers: secure random tokens + SHA-256 hashing; password policy (12–128 chars, letter + number/symbol, not common, not containing the email name)
+- [x] 3.8 Mail module (SMTP / in-memory) with HTML-escaped templates and masked logging
+- [x] 3.9 Auth module and 10 endpoints
+  - [x] Registration with university-domain matching, enumeration-safe duplicate handling and pre-registration protection
+  - [x] Email verification (24 h, single-use, newest link only) and resend with cooldown
+  - [x] Login with identical errors for unknown email / wrong password, constant-time check, status checks after a correct password
+  - [x] JWT access tokens (HS256, 15 min, pinned issuer/audience/algorithm, minimal claims) and a global secure-by-default guard (`@Public()` to opt out) with an instant session check
+  - [x] Refresh-token rotation, reuse detection (whole session revoked), expiry, device info
+  - [x] Logout (this device) and logout-all
+  - [x] Forgot/reset password (30 min, single-use, all sessions revoked, "password changed" email)
+  - [x] Rate limits: per IP per endpoint, per email; `429 RATE_LIMITED`
+  - [x] Error responses carry a machine-readable `code`; no passwords or tokens in responses or logs
+- [x] 3.10 Verification
+  - [x] `prisma validate`, migration status, drift check, typecheck, `nest build`, oxlint (48 files, 0 problems), Prettier, `npm audit` (0)
+  - [x] Unit tests: 43/43 (adds config ×4, tokens ×4, password policy ×8, emails ×3)
+  - [x] E2E tests: 74/74 (adds 38 auth tests, 3 rate-limit tests, 3 new constraint tests). Isolated test data, cleaned up, row counts verified.
+  - [x] Live check through Mailpit: register → email → verify → login → me → refresh → reuse detected → forgot-password email
 
 ## Roadmap
 
 - [x] Phase 2 – Database design (see above)
-- [ ] Phase 3 – Authentication (register, login, logout, JWT, refresh, hashing, forgot password, email verification)
+- [x] Phase 3 – Authentication (see above)
 - [ ] Phase 4 – Flutter foundation
 - [ ] Phase 5 – Mobile authentication
 - [ ] Phase 6 – Student profiles and skills

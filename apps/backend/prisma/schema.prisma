@@ -71,6 +71,32 @@ enum ProficiencyLevel {
   @@map("proficiency_level")
 }
 
+/// What a one-time token is for.
+enum OneTimeTokenPurpose {
+  /// Proves the user owns their university email address.
+  EMAIL_VERIFICATION
+  /// Lets the user choose a new password.
+  PASSWORD_RESET
+
+  @@map("one_time_token_purpose")
+}
+
+/// Why a refresh token stopped being valid.
+enum RefreshTokenRevokeReason {
+  /// Exchanged for a new token (normal refresh). Seeing it again means it was stolen.
+  ROTATED
+  /// The user logged out on this device.
+  LOGOUT
+  /// The user logged out on all devices.
+  LOGOUT_ALL
+  /// An already-rotated token was presented again; the whole session was revoked.
+  REUSE_DETECTED
+  /// The password was reset; every session was revoked.
+  PASSWORD_RESET
+
+  @@map("refresh_token_revoke_reason")
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Universities
 // ─────────────────────────────────────────────────────────────────────────────
@@ -144,6 +170,7 @@ model User {
   university    University?    @relation(fields: [universityId], references: [id], onDelete: Restrict)
   profile       Profile?
   refreshTokens RefreshToken[]
+  oneTimeTokens OneTimeToken[]
   skills        UserSkill[]
 
   @@index([universityId])
@@ -154,19 +181,21 @@ model User {
 /// One row per issued refresh token (one per logged-in device).
 /// Only a SHA-256 hash of the token is stored, so a database leak cannot be used to log in.
 model RefreshToken {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  userId        String                    @map("user_id") @db.Uuid
   /// SHA-256 hex digest of the token sent to the client.
-  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  tokenHash     String                    @unique @map("token_hash") @db.Char(64)
   /// All tokens created by rotating the same login share a family. Re-use of an
   /// already-rotated token revokes the whole family (token theft detection).
-  familyId  String    @map("family_id") @db.Uuid
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  familyId      String                    @map("family_id") @db.Uuid
+  expiresAt     DateTime                  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime?                 @map("revoked_at") @db.Timestamptz(3)
+  /// Set together with revokedAt (CHECK constraint in the migration).
+  revokedReason RefreshTokenRevokeReason? @map("revoked_reason")
   /// Shown on a "logged-in devices" screen.
-  userAgent String?   @map("user_agent") @db.VarChar(255)
-  ipAddress String?   @map("ip_address") @db.Inet
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  userAgent     String?                   @map("user_agent") @db.VarChar(255)
+  ipAddress     String?                   @map("ip_address") @db.Inet
+  createdAt     DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -176,13 +205,38 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+/// Single-use tokens sent by email (email verification, password reset).
+/// Only a SHA-256 hash is stored; the raw token exists only in the email.
+model OneTimeToken {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  purpose   OneTimeTokenPurpose
+  /// SHA-256 hex digest of the token sent in the email.
+  tokenHash String              @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime            @map("expires_at") @db.Timestamptz(3)
+  /// Set when the token is used (or replaced by a newer one). A used token can never work again.
+  usedAt    DateTime?           @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// "Latest verification token for this user" (resend cooldown, invalidating old links).
+  @@index([userId, purpose, createdAt])
+  /// Clean-up of expired tokens.
+  @@index([expiresAt])
+  @@map("one_time_tokens")
+}
+
 /// Public profile, one per user. Kept separate from User so API responses
 /// that show profiles can never accidentally include login data.
 model Profile {
   /// Shared primary key: the profile's id IS the user's id (strict one-to-one).
   userId         String      @id @map("user_id") @db.Uuid
-  firstName      String      @map("first_name") @db.VarChar(60)
-  lastName       String      @map("last_name") @db.VarChar(60)
+  /// Name exactly as the student typed it at registration (works for every naming culture).
+  fullName       String      @map("full_name") @db.VarChar(120)
+  /// Optional, e.g. for formal listings or sorting.
+  firstName      String?     @map("first_name") @db.VarChar(60)
+  lastName       String?     @map("last_name") @db.VarChar(60)
   /// Name shown to other students.
   displayName    String      @map("display_name") @db.VarChar(60)
   /// One-line summary, e.g. "CS student who loves teaching Python".

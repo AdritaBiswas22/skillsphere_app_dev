@@ -1,54 +1,106 @@
 import { validateEnv } from './env.validation.js';
 
-const VALID_URL =
-  'postgresql://user:s3cret-pass@localhost:5432/db?schema=public';
+const REQUIRED = {
+  DATABASE_URL: 'postgresql://user:s3cret-pass@localhost:5432/db?schema=public',
+  JWT_ACCESS_SECRET: 'test-only-secret-that-is-long-enough-123456',
+};
 
 describe('validateEnv', () => {
   it('accepts a minimal config and applies defaults', () => {
-    const env = validateEnv({ DATABASE_URL: VALID_URL });
+    const env = validateEnv({ ...REQUIRED });
 
     expect(env.NODE_ENV).toBe('development');
     expect(env.PORT).toBe(3000);
     expect(env.CORS_ORIGINS).toEqual(['http://localhost:3001']);
     expect(env.SWAGGER_ENABLED).toBe(true);
     expect(env.THROTTLE_LIMIT).toBe(100);
+    expect(env.JWT_ACCESS_TTL_SECONDS).toBe(900);
+    expect(env.REFRESH_TOKEN_TTL_DAYS).toBe(30);
+    expect(env.MAIL_TRANSPORT).toBe('smtp');
+    expect(env.SMTP_HOST).toBe('localhost');
+    expect(env.SMTP_PORT).toBe(1025);
   });
 
   it('converts string values from .env into proper types', () => {
     const env = validateEnv({
-      DATABASE_URL: VALID_URL,
+      ...REQUIRED,
       PORT: '4000',
       SWAGGER_ENABLED: 'false',
       CORS_ORIGINS: 'http://a.test, http://b.test ,',
+      SMTP_SECURE: 'true',
     });
 
     expect(env.PORT).toBe(4000);
     expect(env.SWAGGER_ENABLED).toBe(false);
     expect(env.CORS_ORIGINS).toEqual(['http://a.test', 'http://b.test']);
+    expect(env.SMTP_SECURE).toBe(true);
   });
 
   it('rejects a missing DATABASE_URL with a readable message', () => {
-    expect(() => validateEnv({})).toThrow(/DATABASE_URL is required/);
+    expect(() =>
+      validateEnv({ JWT_ACCESS_SECRET: REQUIRED.JWT_ACCESS_SECRET }),
+    ).toThrow(/DATABASE_URL is required/);
   });
 
   it('rejects a non-PostgreSQL DATABASE_URL', () => {
-    expect(() => validateEnv({ DATABASE_URL: 'mysql://u:p@h/db' })).toThrow(
-      /must start with postgresql/,
-    );
+    expect(() =>
+      validateEnv({ ...REQUIRED, DATABASE_URL: 'mysql://u:p@h/db' }),
+    ).toThrow(/must start with postgresql/);
   });
 
   it('rejects an invalid PORT', () => {
-    expect(() => validateEnv({ DATABASE_URL: VALID_URL, PORT: 'abc' })).toThrow(
-      /PORT/,
+    expect(() => validateEnv({ ...REQUIRED, PORT: 'abc' })).toThrow(/PORT/);
+  });
+
+  it('requires a JWT secret of at least 32 characters', () => {
+    expect(() => validateEnv({ DATABASE_URL: REQUIRED.DATABASE_URL })).toThrow(
+      /JWT_ACCESS_SECRET is required/,
     );
+    expect(() =>
+      validateEnv({ ...REQUIRED, JWT_ACCESS_SECRET: 'too-short' }),
+    ).toThrow(/at least 32 characters/);
+  });
+
+  it('refuses a non-local SMTP server outside production (no real emails in development)', () => {
+    expect(() =>
+      validateEnv({ ...REQUIRED, SMTP_HOST: 'smtp.example.com' }),
+    ).toThrow(/SMTP_HOST must be localhost/);
+    expect(
+      validateEnv({
+        ...REQUIRED,
+        SMTP_HOST: 'smtp.example.com',
+        MAIL_TRANSPORT: 'memory',
+      }).MAIL_TRANSPORT,
+    ).toBe('memory');
+  });
+
+  it('allows a real SMTP server in production but not the memory transport', () => {
+    expect(
+      validateEnv({
+        ...REQUIRED,
+        NODE_ENV: 'production',
+        SMTP_HOST: 'smtp.example.com',
+      }).SMTP_HOST,
+    ).toBe('smtp.example.com');
+    expect(() =>
+      validateEnv({
+        ...REQUIRED,
+        NODE_ENV: 'production',
+        MAIL_TRANSPORT: 'memory',
+      }),
+    ).toThrow(/cannot be used in production/);
   });
 
   it('never includes secret values in the error message', () => {
     try {
-      validateEnv({ DATABASE_URL: 'mysql://user:TOP-SECRET@host/db' });
+      validateEnv({
+        DATABASE_URL: 'mysql://user:TOP-SECRET@host/db',
+        JWT_ACCESS_SECRET: 'SHORT-SECRET',
+      });
       expect.unreachable('validateEnv should have thrown');
     } catch (error) {
       expect((error as Error).message).not.toContain('TOP-SECRET');
+      expect((error as Error).message).not.toContain('SHORT-SECRET');
     }
   });
 });

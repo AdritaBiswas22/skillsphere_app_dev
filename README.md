@@ -21,7 +21,8 @@ Each app is an independent project with its own dependencies.
 | Layer | Technologies |
 |---|---|
 | Mobile | Flutter, Dart, Riverpod, GoRouter, Dio, flutter_secure_storage, socket_io_client |
-| Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (Phase 3), Socket.IO (Phase 9) |
+| Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO (Phase 9) |
+| Local email testing | Mailpit (local inbox, development only) |
 | Background jobs | Redis-compatible server + BullMQ (from Phase 10) |
 | Admin | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
 | Notifications | Firebase Cloud Messaging (from Phase 10) |
@@ -40,12 +41,35 @@ Each app is an independent project with its own dependencies.
    npm run prisma:deploy    # applies migrations (never resets or deletes data)
    npm run db:seed          # fictional demo data; safe to re-run
    ```
-4. Start the backend:
+4. Start the local email inbox (in a second terminal) so you can read verification and reset emails:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\start-mailpit.ps1   # inbox: http://localhost:8025
+   ```
+5. Start the backend:
    ```powershell
    npm run start:dev        # http://localhost:3000/api/v1 (auto-restarts on save)
    ```
    - Health check: http://localhost:3000/api/v1/health
-   - API docs (Swagger): http://localhost:3000/api/docs
+   - API docs (Swagger): http://localhost:3000/api/docs. Click **Authorize** and paste an access token to try protected endpoints.
+
+## Authentication API
+
+All endpoints are under `/api/v1/auth`. Every other endpoint needs `Authorization: Bearer <access token>` unless it's marked public.
+
+| Method & path | Auth | What it does |
+|---|---|---|
+| `POST /register` | public | Create a student account with a university email (domain must belong to a participating university). Always answers `202` with the same message. |
+| `POST /verify-email` | public | Verify the email with the emailed token; activates the account |
+| `POST /resend-verification` | public | Send a new verification email (same answer whether or not the account exists) |
+| `POST /login` | public | Email + password → access token (15 min) + refresh token (30 days) |
+| `POST /refresh` | public | Exchange a refresh token for new tokens (each refresh token works once) |
+| `POST /logout` | public | End the session of the given refresh token (this device) |
+| `POST /logout-all` | bearer | End every session of the current user |
+| `POST /forgot-password` | public | Email a password-reset link (same answer whether or not the account exists) |
+| `POST /reset-password` | public | Set a new password with the emailed token; logs out all devices |
+| `GET /me` | bearer | The logged-in user |
+
+Errors use one format: `{ statusCode, error, code, message, path, timestamp }`. The `code` field (e.g. `EMAIL_NOT_VERIFIED`, `ACCESS_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `RATE_LIMITED`) tells the app what to do next. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#authentication-phase-3).
 
 ### Demo data
 
@@ -58,7 +82,7 @@ Each app is an independent project with its own dependencies.
 | Skill categories / skills | 7 / 26 | Programming & Tech → Python, Flutter Development … |
 | Accounts | 6 | `admin@skillsphere.example` (admin), `maya.fernandes@student.northbridge.example`, `sara.lindqvist@riverside-arts.example`, … (one is still pending verification) |
 
-Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. It's never printed and is only stored as an Argon2id hash.
+Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. It's never printed and is only stored as an Argon2id hash. During Phase 3 testing an extra verified account, `demo.student@student.northbridge.example` (same password), was created through the real registration flow.
 
 ## Backend commands (`apps/backend`)
 

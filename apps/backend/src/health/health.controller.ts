@@ -7,10 +7,12 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { Public } from '../common/decorators/public.decorator.js';
 import { HealthResponseDto } from './dto/health-response.dto.js';
 import { HealthService } from './health.service.js';
 
 @ApiTags('Health')
+@Public() // monitoring tools have no login
 @SkipThrottle() // monitoring tools poll this often; never rate-limit it
 @Controller('health')
 export class HealthController {

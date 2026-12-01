@@ -6,11 +6,14 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware.js';
 import { type Env, validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { JwtAuthGuard } from './modules/auth/jwt-auth.guard.js';
+import { buildThrottlers } from './modules/auth/rate-limit.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
  * The root module. Infrastructure is registered here; feature modules
- * (auth, users, skills, ...) are added in later phases.
+ * (users, skills, sessions, ...) are added in later phases.
  */
 @Module({
   imports: [
@@ -21,22 +24,24 @@ import { PrismaModule } from './prisma/prisma.module.js';
       validate: validateEnv,
     }),
 
-    // Basic rate limiting for every route (individual routes can opt out).
+    // Rate limiting: a general limit on every route, plus strict per-IP and
+    // per-email limits on endpoints marked with @RateLimit (login, register ...).
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => [
-        {
-          ttl: config.get('THROTTLE_TTL_MS', { infer: true }),
-          limit: config.get('THROTTLE_LIMIT', { infer: true }),
-        },
-      ],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        throttlers: buildThrottlers((key) => config.get(key, { infer: true })),
+        errorMessage: 'Too many requests. Please wait a moment and try again.',
+      }),
     }),
 
     PrismaModule,
     HealthModule,
+    AuthModule,
   ],
   providers: [
+    // Global guards run in this order: rate limiting first (cheap), then authentication.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useExisting: JwtAuthGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

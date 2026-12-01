@@ -42,34 +42,39 @@ HTTP request
 
 Backend code is organised as **NestJS modules** (`src/modules/<feature>`), each with a controller, a service, and DTOs. Cross-cutting code lives in `src/common` (guards, decorators, filters, interceptors, middleware, pipes).
 
-### Backend folder structure (Phase 1)
+### Backend folder structure (through Phase 3)
 
 ```
 apps/backend/
 ├── prisma/
-│   └── schema.prisma          Database schema (models arrive in Phase 2)
-├── prisma.config.ts           Prisma CLI config: schema path, migrations path, DATABASE_URL from .env
+│   ├── schema.prisma          Database schema
+│   ├── migrations/            SQL migration history (committed, applied in order)
+│   └── seed.ts                Fictional demo data (create-only, idempotent)
+├── prisma.config.ts           Prisma CLI config: schema, migrations, seed command, DATABASE_URL from .env
 ├── src/
 │   ├── main.ts                Starts the server (logger, shutdown hooks, port)
-│   ├── app.module.ts          Root module: config, rate limiting, Prisma, health, global filter, request logging
+│   ├── app.module.ts          Root module: config, rate limiters, global guards (throttle → JWT), filter, logging
 │   ├── app.setup.ts           Shared HTTP setup: /api/v1 prefix, helmet, CORS, ValidationPipe, Swagger
-│   ├── config/
-│   │   └── env.validation.ts  Zod schema; the app refuses to start on invalid config
+│   ├── config/env.validation.ts  Zod schema; the app refuses to start on invalid config
 │   ├── common/
-│   │   ├── filters/all-exceptions.filter.ts        Consistent JSON error responses
-│   │   ├── middleware/request-logger.middleware.ts One log line per request
-│   │   └── decorators/ guards/ interceptors/ pipes/ (empty until needed)
+│   │   ├── decorators/        @Public(), @CurrentUser()
+│   │   ├── dto/               ErrorResponseDto (Swagger)
+│   │   ├── filters/           Consistent JSON errors with optional `code`
+│   │   ├── middleware/        One log line per request
+│   │   └── security/          Argon2id password hashing, secure random tokens + SHA-256
 │   ├── prisma/                PrismaModule (global) + PrismaService (single DB client)
-│   ├── health/                GET /api/v1/health (API + DB status, 503 when DB down)
-│   ├── common/security/password-hash.ts           Argon2id hashing (OWASP parameters)
-│   ├── modules/               Feature modules - placeholders until their phase
-│   │   ├── universities/email-domain.ts            University email-domain matching rules
-│   │   └── auth/ users/ skills/ sessions/ chat/ reviews/ notifications/ admin/
+│   ├── health/                GET /api/v1/health (public; API + DB status, 503 when DB down)
+│   ├── modules/
+│   │   ├── auth/              Phase 3: authentication (see "Authentication" below)
+│   │   ├── mail/              MailService: SMTP (Mailpit locally) or in-memory (tests)
+│   │   ├── universities/      Email-domain rules + UniversitiesService
+│   │   └── users/ skills/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
 │   └── generated/prisma/      Generated Prisma client (git-ignored)
-├── prisma/migrations/         SQL migration history (committed, applied in order)
-├── prisma/seed.ts             Fictional demo data (create-only, idempotent)
-├── test/health.e2e-spec.ts    End-to-end API tests (real app + real DB)
-├── test/database.e2e-spec.ts  Schema tests: relationships and constraints (always rolled back)
+├── test/
+│   ├── health.e2e-spec.ts     API foundation tests
+│   ├── database.e2e-spec.ts   Schema relationships and constraints (always rolled back)
+│   ├── auth.e2e-spec.ts       Authentication flows (isolated test university, cleaned up)
+│   └── auth-rate-limit.e2e-spec.ts  Rate limiting
 ├── .env / .env.example        Secrets (ignored) / safe template (committed)
 └── package.json
 ```
@@ -88,6 +93,8 @@ apps/backend/
 | Tests / lint / format | Vitest, oxlint (type-aware), Prettier | NestJS 12 defaults |
 | Password hashing | `@node-rs/argon2` (Argon2id, m=19 MiB, t=2, p=1) | Prebuilt Windows binaries, no install scripts or C++ compiler needed; OWASP-recommended algorithm |
 | Seed runner | `tsx` | Prisma's documented way to run a TypeScript seed |
+| Access tokens | `@nestjs/jwt` 12.0.5 (HS256) | NestJS's official JWT library; no Passport needed for a single strategy |
+| Email | `nodemailer` 10.6.1 + Mailpit (development) | Standard Node.js mailer; Mailpit catches all mail locally |
 
 ### Health endpoint contract
 
@@ -110,6 +117,8 @@ Every error uses the same shape. Unexpected errors return a generic message; det
 ```json
 { "statusCode": 404, "error": "Not Found", "message": "Cannot GET /api/v1/nope", "path": "/api/v1/nope", "timestamp": "2026-12-01T08:42:27.248Z" }
 ```
+
+Since Phase 3, errors may also carry a machine-readable `code`, e.g. `"code": "EMAIL_NOT_VERIFIED"` (see [Error codes](#error-codes)). The `path` never includes the query string.
 
 ## Mobile ↔ backend communication
 
@@ -163,8 +172,9 @@ Verify at any time (both read-only): `npm run prisma:status` and `npx prisma mig
 | `universities` | A participating university | `slug` (unique, for URLs), `country` (2-letter code), `is_active` |
 | `university_domains` | An email domain owned by a university, e.g. `northbridge.example` | `domain` (globally unique), `allow_subdomains`, `is_active` |
 | `users` | A login account | `email` (unique, lower-case), `password_hash` (Argon2id only), `role`, `status`, `email_verified_at` |
-| `profiles` | The public face of a user: name, bio, field of study, time zone, languages | `user_id` is both the primary key and the link to `users` |
-| `refresh_tokens` | One logged-in device/session | `token_hash` (SHA-256 only), `family_id`, `expires_at`, `revoked_at` |
+| `profiles` | The public face of a user: name, bio, field of study, time zone, languages | `user_id` is both the primary key and the link to `users`; `full_name` (as typed at registration), optional `first_name`/`last_name` |
+| `refresh_tokens` | One refresh token of a login session (device) | `token_hash` (SHA-256 only), `family_id` (= session id), `expires_at`, `revoked_at` + `revoked_reason` |
+| `one_time_tokens` | A single-use emailed token (Phase 3) | `purpose` (EMAIL_VERIFICATION / PASSWORD_RESET), `token_hash` (SHA-256 only), `expires_at`, `used_at` |
 | `skill_categories` | A group of skills, e.g. "Programming & Tech" | `slug`, `sort_order`, `icon` |
 | `skills` | A skill such as "Python" | `name` and `slug` (unique), `category_id`, `is_active` |
 | `user_skills` | "This user TEACHES / LEARNS this skill at this level" | `type` (TEACH/LEARN), `level` (BEGINNER → EXPERT) |
@@ -179,6 +189,7 @@ Verify at any time (both read-only): `npm run prisma:status` and `npx prisma mig
 | University → User | one-to-many (optional for admins) | A university with students **cannot** be deleted (**Restrict**) | Protects students' accounts. Set `is_active = false` instead. |
 | User → Profile | one-to-one (shared primary key) | Deleting a user deletes the profile (**Cascade**) | The profile is part of the user. Using the same id makes a second profile impossible. |
 | User → RefreshToken | one-to-many | Deleting a user deletes their tokens (**Cascade**) | Sessions die with the account |
+| User → OneTimeToken | one-to-many | Deleting a user deletes their emailed tokens (**Cascade**) | Links die with the account |
 | User → UserSkill | one-to-many | Deleting a user deletes their skill listings (**Cascade**) | Listings belong to the user |
 | Skill → UserSkill | one-to-many | A skill students use **cannot** be deleted (**Restrict**) | Protects students' listings. Set `is_active = false` instead. |
 | SkillCategory → Skill | one-to-many | A category with skills **cannot** be deleted (**Restrict**) | Prevents orphaned skills |
@@ -195,8 +206,18 @@ Verify at any time (both read-only): `npm run prisma:status` and `npx prisma mig
 | Domains are lower-case, contain a dot and no `@` | CHECK `university_domains_domain_format` |
 | Country is a 2-letter upper-case code | CHECK `universities_country_iso2` |
 | Year of study is 1–10 | CHECK `profiles_year_of_study_range` |
+| **Raw emailed tokens are impossible** | CHECK `one_time_tokens_token_hash_sha256` |
+| A revoked refresh token always records why | CHECK `refresh_tokens_revoked_reason_consistent` |
+| A full name can't be blank | CHECK `profiles_full_name_not_blank` |
 
-CHECK constraints are hand-written in the first migration (`prisma/migrations/*_init_core_schema/migration.sql`), because Prisma's schema language can't express them. Prisma ignores them when comparing schemas, so they cause no drift.
+CHECK constraints are hand-written in the migration SQL files, because Prisma's schema language can't express them. Prisma ignores them when comparing schemas, so they cause no drift.
+
+### Migrations so far
+
+| Migration | What it does |
+|---|---|
+| `20261130205243_init_core_schema` | Phase 2: the 8 core tables, enums, keys, indexes and 6 CHECK constraints |
+| `20261201053918_add_auth_tokens_and_full_name` | Phase 3: `one_time_tokens`, `refresh_tokens.revoked_reason`, `profiles.full_name` (filled from first + last name for existing rows; first/last became optional) and 3 CHECK constraints. Nothing deleted. |
 
 ### Conventions
 
@@ -206,7 +227,7 @@ CHECK constraints are hand-written in the first migration (`prisma/migrations/*_
 - **Soft states instead of deletes:** `users.status` (`PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`, `DEACTIVATED`) and `is_active` on universities, domains, categories and skills keep history intact.
 - **Enums** are real PostgreSQL enum types (`user_role`, `user_status`, `study_level`, `user_skill_type`, `proficiency_level`).
 
-### University email verification (how it will work in Phase 3)
+### University email-domain matching (used by registration)
 
 1. A student registers with `maya@student.northbridge.example`.
 2. `extractEmailDomain()` gives `student.northbridge.example`. `domainCandidates()` gives `["student.northbridge.example", "northbridge.example"]`.
@@ -214,19 +235,142 @@ CHECK constraints are hand-written in the first migration (`prisma/migrations/*_
 4. `findMatchingDomain()` picks the most specific match. A parent domain counts only when `allow_subdomains = true`. Look-alikes such as `northbridge.example.evil` never match.
 5. The user is created with that `university_id` and `status = PENDING_VERIFICATION`. Clicking the emailed link sets `email_verified_at` and `status = ACTIVE`.
 
-The matching rules live in `src/modules/universities/email-domain.ts` and have unit tests. The database test suite exercises the full query.
+The matching rules live in `src/modules/universities/email-domain.ts` and have unit tests. `UniversitiesService.findUniversityForEmail()` runs the query, and registration uses it.
 
 ### Room to grow (planned, deliberately not created yet)
 
 | Phase | Planned tables | How they attach |
 |---|---|---|
-| 3 – Auth | `email_verification_tokens`, `password_reset_tokens` | → `users` (hashed tokens, like refresh tokens) |
 | 8 – Sessions | `learning_sessions` | → mentor's TEACH `user_skills` row (the offer being booked) and → learner `users`. Times in `timestamptz`; `profiles.timezone` for display. |
 | 9 – Chat | `conversations`, `conversation_participants`, `messages` | → `users` |
 | 11 – Reviews | `reviews` | → a completed `learning_sessions` row, reviewer and reviewee `users` |
 | 11 – Credits | `credit_transactions` (append-only ledger) | → `users` and `learning_sessions`. Balance = sum of entries, so there's no balance column that could drift. |
 
 Because accounts are deactivated rather than deleted, these future history tables can safely reference users.
+
+## Authentication (Phase 3)
+
+### The pieces
+
+| File (`src/modules/auth/`) | Job |
+|---|---|
+| `auth.controller.ts` + `dto/` | The 10 HTTP endpoints, input validation, Swagger docs |
+| `auth.service.ts` | The flows: register, verify email, resend, login, refresh, logout, forgot/reset password, me |
+| `access-token.service.ts` | Signs and verifies JWT access tokens |
+| `session.service.ts` | Refresh tokens: create, rotate, detect reuse, revoke; checks a session is still active |
+| `one-time-token.service.ts` | Single-use emailed tokens (verification, reset) |
+| `jwt-auth.guard.ts` | Global guard: every endpoint needs a valid access token unless marked `@Public()` |
+| `rate-limit.ts` | Per-IP and per-email rate limits for chosen endpoints |
+| `password-policy.ts` | Password rules shared by registration and reset |
+| `auth-emails.ts` | Email texts (HTML-escaped) |
+
+Shared helpers: `common/security/password-hash.ts` (Argon2id), `common/security/tokens.ts` (random tokens + SHA-256), `modules/mail/mail.service.ts` (SMTP or in-memory), `modules/universities/universities.service.ts` (email domain → university).
+
+### Two kinds of tokens
+
+| | Access token | Refresh token |
+|---|---|---|
+| What it is | A signed JWT (HS256) | 32 random bytes (43 URL-safe characters) |
+| Lifetime | 15 minutes (`JWT_ACCESS_TTL_SECONDS`) | 30 days, renewed on each refresh (`REFRESH_TOKEN_TTL_DAYS`) |
+| Sent as | `Authorization: Bearer <token>` on every request | Only to `POST /auth/refresh` and `/auth/logout` |
+| Stored on the server | Not at all (verified by signature) | Only its SHA-256 hash, in `refresh_tokens` |
+| Contains | `sub` (user id), `sid` (session id), `typ: "access"`, `iss`, `aud`, `iat`, `exp`. **No email, name or password**, because anyone can read a JWT's contents. | Nothing readable |
+
+Verification pins the algorithm (`HS256`), issuer and audience, which blocks forged tokens, `alg: none` tricks and tokens meant for other systems.
+
+### Token lifecycle
+
+```
+ login ─────────► session S created:  RT1 (active)          + access token (sid = S)
+ refresh RT1 ───► RT1 → ROTATED,       RT2 (active)          + new access token
+ refresh RT2 ───► RT2 → ROTATED,       RT3 (active)          + new access token
+ refresh RT1 again (stolen copy!) ───► reuse detected → every token of S → REUSE_DETECTED
+                                       → RT3 and all access tokens of S stop working
+ logout RT3 ────► every token of S → LOGOUT
+ logout-all ────► every token of every session of the user → LOGOUT_ALL
+ password reset ► every session of the user → PASSWORD_RESET
+```
+
+- **Rotation:** every refresh token works exactly once. The "mark as used" update only succeeds if the token is still unused, so two parallel requests can't both use it. The loser is treated as reuse. **The mobile app must therefore never refresh in parallel.** Phase 4 will make refreshes "single-flight".
+- **Instant logout:** besides checking the JWT, the guard checks that session `sid` still has an active refresh token and that the account is active and verified. Logout, logout-all, password reset and suspension take effect on the very next request, without waiting for the access token to expire.
+
+### Registration and email verification
+
+```
+POST /register ─► email domain → participating university?  no → 400 UNIVERSITY_DOMAIN_NOT_ALLOWED
+                ─► hash password (Argon2id, always, so timing is identical)
+                ─► new email?          → create user (PENDING_VERIFICATION) + profile → email a verification link
+                ─► never verified?     → replace password/name with the newest registration → email a new link
+                ─► already registered? → email "you already have an account" (no change)
+                ─► always: 202 "Registration received…"
+POST /verify-email {token} ─► unused + unexpired? → mark used → email_verified_at = now, status ACTIVE
+```
+
+- Verification links last **24 hours**, reset links **30 minutes**. Both are single-use. Requesting a new one invalidates the old link, and only the SHA-256 hash is stored.
+- **Pre-registration protection:** if someone registers *your* email first, they can't verify it (they don't have your inbox). When you then register, your password replaces theirs, and only the newest link works.
+- Links use `EMAIL_LINK_BASE_URL` (default `https://app.skillsphere.example`, a reserved domain that can't receive tokens). The mobile app will open these links in Phase 5. Until then, each email also shows the code to paste into Swagger.
+
+### Password security
+
+- **Storage:** Argon2id with m = 19 MiB, t = 2, p = 1 (OWASP minimum), via `@node-rs/argon2`. The database rejects any `password_hash` that isn't Argon2id.
+- **Policy** (`password-policy.ts`, NIST SP 800-63B style):
+  - 12–128 characters, with a letter and a number or symbol.
+  - Not a common password, and not containing the email name.
+  - No forced upper/lower-case mix.
+- **Login without leaks:** a wrong password and an unknown email return the identical `401 INVALID_CREDENTIALS`. Unknown emails are checked against a dummy Argon2id hash, so response timing reveals nothing. Account state (`EMAIL_NOT_VERIFIED`, `ACCOUNT_SUSPENDED`) is revealed only after a correct password.
+- **Reset:** a successful reset revokes every session and emails a "your password was changed" notice.
+
+### Account enumeration protection
+
+These endpoints answer identically whether or not an account exists, so nobody can find out which students use SkillSphere:
+- `register` (duplicates)
+- `resend-verification`
+- `forgot-password`
+- `login` (unknown email vs wrong password)
+
+Emails on these paths are sent without waiting, so delivery time doesn't give the answer away either.
+
+### Rate limits
+
+| Limiter | Default | Applies to |
+|---|---|---|
+| General (per IP) | 100 requests/min | every route except health |
+| `auth` (per IP, per endpoint) | 10 requests/min | register, verify-email, resend-verification, login, forgot-password, reset-password |
+| `account` (per email, per endpoint) | 5 requests/15 min | register, resend-verification, login, forgot-password |
+| Email cooldown | 1 email/60 s per account | resend-verification, forgot-password |
+
+A blocked request gets `429` with `code: RATE_LIMITED`. Unknown emails are limited exactly like real ones, so a 429 reveals nothing. The counters live in memory, so they reset on restart and aren't shared between multiple servers. Phase 10 can move them to Redis. Campus networks share one public IP, so production may need higher per-IP limits (configurable in `.env`).
+
+### Error codes
+
+| HTTP | `code` | Meaning for the app |
+|---|---|---|
+| 400 | `UNIVERSITY_DOMAIN_NOT_ALLOWED` | Use a university email |
+| 400 | `INVALID_OR_EXPIRED_TOKEN` | Link invalid/expired/used: offer "send a new link" |
+| 400 | `WEAK_PASSWORD` | Show the listed password problems |
+| 401 | `AUTH_REQUIRED` / `INVALID_ACCESS_TOKEN` | Log in |
+| 401 | `ACCESS_TOKEN_EXPIRED` | Call `/auth/refresh`, then retry once |
+| 401 | `SESSION_REVOKED` | Session ended elsewhere: log in again |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
+| 401 | `INVALID_REFRESH_TOKEN` / `REFRESH_TOKEN_REUSED` | Log in again |
+| 403 | `EMAIL_NOT_VERIFIED` | Offer "resend verification email" |
+| 403 | `ACCOUNT_SUSPENDED` / `ACCOUNT_DEACTIVATED` | Explain and stop |
+| 429 | `RATE_LIMITED` | Wait and retry |
+
+### Email delivery
+
+`MailService` uses `MAIL_TRANSPORT`:
+- **`smtp`:** in development, this delivers to **Mailpit** on `127.0.0.1:1025`. Read the mail at http://localhost:8025.
+- **`memory`:** for automated tests. Nothing is sent; tests read the in-memory outbox.
+
+**Outside production, config validation refuses any `SMTP_HOST` other than localhost, so development can never email real people.** Logs show only the subject and a masked address (`d***@student.northbridge.example`), never email bodies, because those contain tokens.
+
+### Known limitations (planned)
+
+- Emails are sent inside the request (not awaited). Phase 10 moves them to a BullMQ queue with retries.
+- Rate-limit counters are per server process (see above).
+- Expired and used tokens are kept. A clean-up job comes in Phase 10.
+- No "list my sessions/devices" endpoint yet. The data (`user_agent`, `ip_address`, `family_id`) is already stored.
 
 ## Local ports
 

@@ -14,6 +14,7 @@ Native Windows setup. **Docker and WSL are not required.**
 | Android SDK | Platforms 36 + 37, Build-Tools 36.0.0, NDK 28.2.13676358 (r28c), Emulator 37.3, Platform-Tools 37.0.3, Command-line Tools 23.0 | `E:\dev\Android\Sdk` |
 | PostgreSQL | 19.0 | `C:\Program Files\PostgreSQL\19`, Windows service `postgresql-x64-19`, port 5432 |
 | pgAdmin 4 | 9.19 | Optional GUI for the database |
+| Mailpit | 1.34.0 | `C:\dev\skillsphere\tools\mailpit\mailpit.exe` (portable, git-ignored). Local email inbox for development. See section 5. |
 | VS Code | 1.148 | Recommended extensions are listed in `.vscode/extensions.json` |
 
 Visual Studio (C++) is **not** needed. `flutter doctor` flags it only for Windows *desktop* apps, which this project does not build.
@@ -105,6 +106,29 @@ Check it yourself:
 - Browser: http://localhost:3000/api/docs → Swagger UI
 - PowerShell: `Invoke-RestMethod http://localhost:3000/api/v1/health`
 
+### Local email with Mailpit
+
+The backend sends verification and password-reset emails. In development they go to **Mailpit**, a local inbox, and never to real addresses. Outside production the backend refuses to start if `SMTP_HOST` isn't localhost.
+
+```powershell
+# terminal 1: start the inbox (Ctrl+C to stop)
+powershell -ExecutionPolicy Bypass -File C:\dev\skillsphere\scripts\start-mailpit.ps1
+# then open http://localhost:8025
+```
+
+- Mailpit listens on `127.0.0.1` only (SMTP 1025, web 8025), so other computers can't reach it.
+- If Mailpit isn't running, registration still answers normally and the backend logs `Could not send …`. Use `POST /auth/resend-verification` after starting Mailpit.
+- `tools/mailpit/mailpit.exe` isn't in Git. To reinstall, download `mailpit-windows-amd64.zip` v1.34.0 from https://github.com/axllent/mailpit/releases, check SHA-256 `8f080d41374bf22686606374a0a483c8563c1bf29ae078179792392ff8c911d7`, and extract it to `C:\dev\skillsphere\tools\mailpit\`.
+
+### Try the authentication flow yourself
+
+1. Start Mailpit and the backend, and open Swagger at http://localhost:3000/api/docs.
+2. `POST /api/v1/auth/register` with `{ "fullName": "Your Name", "email": "you@student.northbridge.example", "password": "…", "confirmPassword": "…" }`. The domain must belong to a seeded university (e.g. `northbridge.example`, which accepts sub-domains).
+3. Open http://localhost:8025, open the "Verify your SkillSphere email" message and copy the code.
+4. `POST /api/v1/auth/verify-email` with `{ "token": "<code>" }`.
+5. `POST /api/v1/auth/login`. Copy `accessToken`, click **Authorize** in Swagger and paste it.
+6. `GET /api/v1/auth/me` shows your account. Try `POST /api/v1/auth/refresh`, `logout` and `forgot-password` too.
+
 ### Test and quality checks
 
 ```powershell
@@ -115,7 +139,11 @@ npm run lint
 npx prettier --check "src/**/*.ts" "test/**/*.ts" "prisma/**/*.ts" prisma.config.ts
 ```
 
-The database e2e tests (`test/database.e2e-spec.ts`) run every test inside a transaction that is always rolled back, and finally check that row counts are unchanged. They are safe to run against your development database.
+The e2e tests are safe to run against your development database:
+- `test/database.e2e-spec.ts` runs every test inside a transaction that is always rolled back.
+- `test/auth.e2e-spec.ts` creates its own temporary university with random `.example` domains, deletes only that afterwards, and checks that row counts match the start.
+- `test/auth-rate-limit.e2e-spec.ts` uses only unknown emails, so it writes nothing.
+- All e2e tests capture emails in memory (`MAIL_TRANSPORT=memory`), so Mailpit isn't needed, and they run one file at a time.
 
 ### npm security notes
 
@@ -152,6 +180,12 @@ pg_isready -h localhost -p 5432
 | Health shows `"database": { "status": "down" }` (HTTP 503) | Check that the `postgresql-x64-19` service is running (`Get-Service postgresql-x64-19`) and `DATABASE_URL` is correct. |
 | `Cannot find module '../generated/prisma/client.js'` | Run `npm run prisma:generate` (the generated client is not committed). |
 | `EADDRINUSE: port 3000` | Another process uses port 3000. Stop it or set `PORT=3001` in `.env`. |
+| `JWT_ACCESS_SECRET is required` / `at least 32 characters` | Add a random secret to `.env`: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. Changing it logs everyone out. |
+| `SMTP_HOST must be localhost` | Outside production only a local mail server (Mailpit) is allowed. Set `SMTP_HOST=localhost`. |
+| No email arrives in Mailpit | Start Mailpit (`scripts/start-mailpit.ps1`), then request a new email (`resend-verification` / `forgot-password`). The backend log shows `Could not send …` while Mailpit is down. |
+| Login says `EMAIL_NOT_VERIFIED` | Verify first (link/code in Mailpit), or call `POST /auth/resend-verification`. |
+| `429 RATE_LIMITED` while testing by hand | Wait for the window to pass (per email: 15 min) or raise `ACCOUNT_THROTTLE_LIMIT` / `AUTH_THROTTLE_LIMIT` in `.env` and restart. Counters also reset on restart. |
+| `REFRESH_TOKEN_REUSED` | An old refresh token was used again, so the session was ended for safety. Log in again. Clients must only use the newest refresh token and never refresh in parallel. |
 | Sending SDK-manager commands from scripts | `sdkmanager` still works but prints a deprecation warning. The modern equivalent is `android sdk list` / `android sdk install <pkg>/<version>`. |
 | Phone or emulator can't reach the backend | Use `10.0.2.2` on the emulator. On a real phone use the PC's LAN IP, or `adb reverse tcp:3000 tcp:3000`. Allow Node.js through Windows Firewall on private networks. |
 
@@ -159,7 +193,7 @@ pg_isready -h localhost -p 5432
 
 - Upgraded Node.js 24.2.0 → 24.22.3 LTS (npm 11.3.0 → 11.19.1) with `winget upgrade --id OpenJS.NodeJS.24`, approved by the user.
 
-- Copied the Android SDK from `%LOCALAPPDATA%\Android\Sdk` to `E:\dev\Android\Sdk` to match the existing `ANDROID_HOME`. Verified: 28,412 files, identical size and hashes. The old copy is still on C: pending removal.
+- Copied the Android SDK from `%LOCALAPPDATA%\Android\Sdk` to `E:\dev\Android\Sdk` to match the existing `ANDROID_HOME`. Verified: 28,412 files, identical size and hashes.
 - Pointed Android Studio at the new SDK (`%APPDATA%\Google\AndroidStudio2026.2.2\options\android.sdk.path.xml` and `jdk.table.xml`). Backups were saved alongside with the suffix `.bak-2026-12-01`.
 - Installed Android SDK Command-line Tools 23.0 (official zip, SHA-1 verified) into `E:\dev\Android\Sdk\cmdline-tools\latest`.
 - Added the user variable `ANDROID_AVD_HOME` and appended the PostgreSQL `bin` folder to the user `Path`. The previous values are backed up in `%USERPROFILE%\env-backup-2026-12-01.txt`.
@@ -167,3 +201,5 @@ pg_isready -h localhost -p 5432
 - Installed NDK 28.2.13676358 (required by Flutter's Android build). Gradle auto-installed Android SDK Platform 36.
 - Verified a sample Flutter app builds, installs and runs on `SkillSphere_Pixel_8`.
 - Created the role `skillsphere` (LOGIN, CREATEDB) and the database `skillsphere_dev` (UTF-8, owned by `skillsphere`) with `scripts/setup-database.ps1`. `DATABASE_URL` is stored in the git-ignored `apps/backend/.env`.
+- Deleted the old Android SDK copy at `%LOCALAPPDATA%\Android\Sdk` after verification (approved by the user).
+- Phase 3: downloaded Mailpit v1.34.0 (portable, SHA-256 verified) into `C:\dev\skillsphere\tools\mailpit` (approved by the user). No installer, no admin rights, localhost only. A random `JWT_ACCESS_SECRET` was generated into `apps/backend/.env` (never displayed).

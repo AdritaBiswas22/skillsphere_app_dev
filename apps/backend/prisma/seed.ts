@@ -283,6 +283,7 @@ const users: SeedUser[] = [
     emailVerified: true,
     university: null,
     profile: {
+      fullName: 'Platform Admin',
       firstName: 'Platform',
       lastName: 'Admin',
       displayName: 'SkillSphere Admin',
@@ -299,6 +300,7 @@ const users: SeedUser[] = [
     emailVerified: true,
     university: 'northbridge-university',
     profile: {
+      fullName: 'Maya Fernandes',
       firstName: 'Maya',
       lastName: 'Fernandes',
       displayName: 'Maya F.',
@@ -329,6 +331,7 @@ const users: SeedUser[] = [
     emailVerified: true,
     university: 'eastlake-institute-of-technology',
     profile: {
+      fullName: 'Leo Okafor',
       firstName: 'Leo',
       lastName: 'Okafor',
       displayName: 'Leo O.',
@@ -358,6 +361,7 @@ const users: SeedUser[] = [
     emailVerified: true,
     university: 'riverside-college-of-arts',
     profile: {
+      fullName: 'Sara Lindqvist',
       firstName: 'Sara',
       lastName: 'Lindqvist',
       displayName: 'Sara L.',
@@ -387,6 +391,7 @@ const users: SeedUser[] = [
     emailVerified: true,
     university: 'northbridge-university',
     profile: {
+      fullName: 'Rahul Banerjee',
       firstName: 'Rahul',
       lastName: 'Banerjee',
       displayName: 'Rahul B.',
@@ -412,6 +417,7 @@ const users: SeedUser[] = [
     emailVerified: false,
     university: 'eastlake-institute-of-technology',
     profile: {
+      fullName: 'Nadia Rahman',
       firstName: 'Nadia',
       lastName: 'Rahman',
       displayName: 'Nadia R.',
