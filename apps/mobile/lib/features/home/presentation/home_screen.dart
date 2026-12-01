@@ -1,10 +1,48 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../auth/application/auth_controller.dart';
 
-/// Placeholder home screen for signed-in students (the real dashboard comes later).
+/// Tappable card leading to a section of the app.
+class _HomeAction extends StatelessWidget {
+  const _HomeAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.field),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        leading: Icon(icon, color: scheme.primary),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right_rounded),
+      ),
+    );
+  }
+}
+
+/// Home screen for signed-in students (the real dashboard comes later).
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -90,6 +128,22 @@ class HomeScreen extends ConsumerWidget {
                       textAlign: TextAlign.center,
                     ),
                   ],
+                  const SizedBox(height: AppSpacing.xl),
+                  _HomeAction(
+                    key: const Key('home.myProfile'),
+                    icon: Icons.person_outline_rounded,
+                    title: 'My profile',
+                    subtitle: 'Your details and how others see you',
+                    onTap: () => context.push(Routes.myProfile),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _HomeAction(
+                    key: const Key('home.mySkills'),
+                    icon: Icons.auto_awesome_outlined,
+                    title: 'My skills',
+                    subtitle: 'What you can teach and want to learn',
+                    onTap: () => context.push(Routes.mySkills),
+                  ),
                   const SizedBox(height: AppSpacing.xl),
                   Text(
                     'Skill discovery, sessions and chat arrive in the next phases.',

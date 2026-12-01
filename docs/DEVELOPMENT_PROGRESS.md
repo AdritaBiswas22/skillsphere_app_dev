@@ -134,13 +134,30 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
 - Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
 
+## Phase 6 – Student profiles and skills 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+
+- [x] 6.1 Inspected the repository (clean at `0a297d4`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
+- [x] 6.2 Backend `ProfilesModule`: `GET/PATCH /profiles/me`, `GET /profiles/:userId`. Strict allowlist (no mass assignment), length/format validation, IANA time-zone check, own-profile edits only, public view without private data, one 404 for hidden/inactive/unknown accounts, Swagger docs.
+- [x] 6.3 Backend `SkillsModule`: `GET /skills/categories`, `GET /skills` (search, category filter, pagination), `GET/POST /skills/me`, `PATCH/DELETE /skills/me/:listingId`. Ownership checks, duplicate prevention (409), inactive skills excluded, catalogue never modified, Swagger docs.
+- [x] 6.4 Shared backend pieces: `UuidParamPipe` (400 `INVALID_ID`), text clean-up transforms, `NAME_PATTERN` exported from the auth DTOs for reuse.
+- [x] 6.5 Bug found by the e2e tests and fixed: Prisma does not escape `%` / `_` in `contains` searches, so searching "%" matched every skill. Wildcards are now escaped.
+- [x] 6.6 Mobile: My profile, Edit profile, Public profile (and own preview), My skills, Add skill (search + category filter + paging), Edit skill, remove with confirmation; Home links; Riverpod providers + repositories on the existing API client.
+- [x] 6.7 Mobile bugs found by tests and fixed:
+  - Re-reading the user after a name change re-ran the router and undid the closed Edit screen. The router now ignores detail refreshes for the same user.
+  - Pull-to-refresh let the provider's error escape. It is now swallowed, because the screen already shows it.
+  - A form opened directly from a link crashed on save ("nothing to pop"). Saving now goes to the list screen instead.
+- [x] 6.8 Backend tests: unit tests for both services, the DTO rules and the UUID pipe. A new e2e suite covers every endpoint: auth, ownership, invalid input, duplicates, pagination, filtering, missing records, no data leaks, row counts restored. All earlier suites still pass.
+- [x] 6.9 Mobile tests: validators, models, repositories, providers (caching, invalidation, sign-out, debounced search, stale responses, paging, retry), and widget tests for every screen, navigation and session expiry. All 93 Phase 5 tests still pass.
+- [x] 6.10 Real integration test `integration_test/profile_skills_flow_test.dart` on the emulator against the real backend, PostgreSQL and Mailpit.
+- Note: each integration-test run creates one fictional account `mobile.it.ps.<random>@student.northbridge.example`. Seeded demo accounts are untouched.
+
 ## Roadmap
 
 - [x] Phase 2 – Database design (see above)
 - [x] Phase 3 – Authentication (see above)
 - [x] Phase 4 – Flutter foundation (see above)
 - [x] Phase 5 – Mobile authentication (see above)
-- [ ] Phase 6 – Student profiles and skills
+- [x] Phase 6 – Student profiles and skills (see above; awaiting review before commit)
 - [ ] Phase 7 – Skill discovery
 - [ ] Phase 8 – Learning sessions
 - [ ] Phase 9 – Chat

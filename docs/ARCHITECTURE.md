@@ -42,7 +42,7 @@ HTTP request
 
 Backend code is organised as **NestJS modules** (`src/modules/<feature>`), each with a controller, a service, and DTOs. Cross-cutting code lives in `src/common` (guards, decorators, filters, interceptors, middleware, pipes).
 
-### Backend folder structure (through Phase 3)
+### Backend folder structure (through Phase 6)
 
 ```
 apps/backend/
@@ -58,9 +58,10 @@ apps/backend/
 │   ├── config/env.validation.ts  Zod schema; the app refuses to start on invalid config
 │   ├── common/
 │   │   ├── decorators/        @Public(), @CurrentUser()
-│   │   ├── dto/               ErrorResponseDto (Swagger)
+│   │   ├── dto/               ErrorResponseDto (Swagger), text clean-up transforms
 │   │   ├── filters/           Consistent JSON errors with optional `code`
 │   │   ├── middleware/        One log line per request
+│   │   ├── pipes/             UuidParamPipe (400 INVALID_ID for malformed ids)
 │   │   └── security/          Argon2id password hashing, secure random tokens + SHA-256
 │   ├── prisma/                PrismaModule (global) + PrismaService (single DB client)
 │   ├── health/                GET /api/v1/health (public; API + DB status, 503 when DB down)
@@ -68,13 +69,16 @@ apps/backend/
 │   │   ├── auth/              Phase 3: authentication (see "Authentication" below)
 │   │   ├── mail/              MailService: SMTP (Mailpit locally) or in-memory (tests)
 │   │   ├── universities/      Email-domain rules + UniversitiesService
-│   │   └── users/ skills/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
+│   │   ├── profiles/          Phase 6: own profile (view/edit) + public profiles
+│   │   ├── skills/            Phase 6: skill catalogue (read-only) + own TEACH/LEARN listings
+│   │   └── users/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
 │   └── generated/prisma/      Generated Prisma client (git-ignored)
 ├── test/
 │   ├── health.e2e-spec.ts     API foundation tests
 │   ├── database.e2e-spec.ts   Schema relationships and constraints (always rolled back)
 │   ├── auth.e2e-spec.ts       Authentication flows (isolated test university, cleaned up)
-│   └── auth-rate-limit.e2e-spec.ts  Rate limiting
+│   ├── auth-rate-limit.e2e-spec.ts  Rate limiting
+│   └── profiles-skills.e2e-spec.ts  Profiles + skills (isolated university, students, category, skills; cleaned up)
 ├── .env / .env.example        Secrets (ignored) / safe template (committed)
 └── package.json
 ```
@@ -398,9 +402,15 @@ apps/mobile/lib/
 │   │   ├── data/auth_models.dart, auth_repository.dart  Tokens & user models; login / me / logout calls
 │   │   ├── domain/auth_validators.dart  Form rules mirroring the backend (Phase 5)
 │   │   └── presentation/          Login, register, verify-email, forgot/reset-password screens (Phase 5)
-│   └── home/presentation/home_screen.dart  Placeholder home
-└── shared/widgets/splash_screen.dart
+│   ├── home/presentation/home_screen.dart  Home: greeting + links to profile and skills
+│   ├── profile/                   Phase 6: application (providers, ProfileActions), data (models, repository),
+│   │                              domain (form rules), presentation (my / edit / public profile)
+│   └── skills/                    Phase 6: application (providers, SkillActions, search controller), data,
+│                                  presentation (my skills, add skill, edit skill, shared widgets)
+└── shared/widgets/                splash, auth scaffold, form fields, feedback, async views (loading / error + retry)
 ```
+
+Phase 6 also added `core/network/api_guard.dart` (turns any failure into `ApiException`; no-retry policy), `core/utils/json.dart` (strict JSON readers) and `core/errors/friendly_error.dart` (user-safe messages with field labels).
 
 Deliberately **not** used yet:
 - **Code generation** (`riverpod_annotation`, `json_serializable`, `freezed`): two small models don't justify a `build_runner` step.
@@ -563,6 +573,64 @@ No animation or UI packages were added.
 | Cleartext HTTP only to `10.0.2.2`, `localhost`, `127.0.0.1` | `android/app/src/debug/res/xml/network_security_config.xml` | Debug builds talk to the local backend. Release builds are HTTPS-only, and `AppConfig` rejects non-HTTPS URLs in release. |
 | Backups disabled | main manifest + `res/xml/data_extraction_rules.xml` | Token safety (see above) |
 | minSdk 24 (Android 7.0), targetSdk 36 | Flutter defaults | Required by flutter_secure_storage 11 |
+
+## Student profiles and skills (Phase 6)
+
+No database change was needed: the Phase 2 tables `profiles`, `skill_categories`, `skills` and `user_skills` already had every field.
+
+### Backend: who can see and change what
+
+| Endpoint | Rule |
+|---|---|
+| `GET /profiles/me` | Your full profile: everything below plus email, legal names (`fullName`, `firstName`, `lastName`), `isDiscoverable`, `updatedAt`, and your university id. |
+| `PATCH /profiles/me` | Writes go to the profile of the user id **in the access token**. The DTO is a strict allowlist (unknown fields → 400) and the service copies only allow-listed fields into the database update, so mass assignment is impossible even if validation were bypassed. `avatarUrl` stays read-only until file uploads exist. |
+| `GET /profiles/:userId` | Public fields only: `userId`, `displayName`, `headline`, `bio`, `avatarUrl`, `fieldOfStudy`, `studyLevel`, `yearOfStudy`, `timezone`, `languages`, `memberSince`, university name/short name, listings of active skills. The response is built field by field, so a new private column can't leak by accident. Hidden (`isDiscoverable = false`), unverified, suspended, deactivated and unknown accounts return the **same** `404 PROFILE_NOT_FOUND`, so the endpoint can't be used to probe which accounts exist. You can always preview your own profile. |
+| `GET /skills/categories`, `GET /skills` | Read-only catalogue. Only active skills in active categories. Search is a case-insensitive "contains" on the name; `%`, `_` and `\` are escaped so they match literally. Pages of 1–50 (default 20), sorted by name. |
+| `GET/POST/PATCH/DELETE /skills/me…` | Only the caller's own listings. Someone else's listing id → `404 LISTING_NOT_FOUND` (same as missing; ids of other people's data are never confirmed). `PATCH` changes only `level` and `description`. `DELETE` removes only the listing, never the catalogue skill. |
+
+**Validation highlights**
+- Names use the registration rules.
+- `displayName` allows letters, digits, spaces and `' . _ -`.
+- Text fields are trimmed, and an empty string clears an optional field. The bio keeps line breaks (at most one blank line in a row) and is limited to 1000 characters.
+- `timezone` must be a real IANA zone; the server checks it and stores the canonical spelling (e.g. `asia/dhaka` → `Asia/Dhaka`).
+- `languages` takes up to 10 ISO 639 codes, lower-cased and de-duplicated.
+- `yearOfStudy` is 1–10, which the database also enforces.
+
+**Duplicates and limits**
+- The unique index `(user_id, skill_id, type)` is the real guard against duplicates: a race between two requests still ends in `409 SKILL_ALREADY_LISTED`.
+- A student may teach and learn the same skill, as two listings.
+- At most 50 listings per student (`409 LISTING_LIMIT_REACHED`).
+
+**New error codes:** `PROFILE_NOT_FOUND`, `SKILL_NOT_FOUND`, `SKILL_ALREADY_LISTED`, `LISTING_NOT_FOUND`, `LISTING_LIMIT_REACHED`, `INVALID_ID`.
+
+### Mobile: screens and routes
+
+| Route | Screen |
+|---|---|
+| `/profile` | **My profile**: header, visibility, about, private email (marked "only you"), teaching/learning listings, buttons to edit, preview and manage skills. Pull to refresh. |
+| `/profile/edit` | **Edit profile**: names, headline, bio, studies, languages, time zone, visibility switch. Validates like the backend and sends **only the changed fields**. |
+| `/students/:userId` | **Public profile** (read-only). From My profile it's a preview with an explanation banner. `404` shows "Profile not available". |
+| `/skills` | **My skills**: two sections with counts, tap to edit, bin icon to remove (confirmation dialog). |
+| `/skills/add?type=TEACH\|LEARN` | **Add skill**: choose teach/learn, search (debounced), filter by category chips, page through results. Skills already listed for that type are greyed out ("Added"). Then pick a level, add an optional note and save. |
+| `/skills/:listingId/edit` | **Edit skill**: level and note; "Remove from my skills" (confirmation). |
+
+Home has cards for **My profile** and **My skills**. All of these routes need sign-in; a link opened at startup is remembered through the splash check, as in Phase 5. If a form was opened directly (from a link) with nothing underneath, saving goes to the matching list screen instead of trying to go back (`popOrGo`).
+
+### Mobile: state and data flow
+
+```
+Screen ──watch──▶ FutureProvider (myProfileProvider, mySkillsProvider, skillCategoriesProvider,
+                  publicProfileProvider(userId))  ──▶ Repository ──▶ shared Dio client (token + refresh)
+Screen ──call───▶ ProfileActions / SkillActions ──▶ Repository, then ref.invalidate(...) the providers above
+Add skill ──────▶ SkillSearchController (debounce 350 ms, ignores out-of-date responses, "Show more")
+```
+
+- Repositories (`ProfileRepository`, `SkillsRepository`) use the existing API client, so access tokens, refresh and the session-expired flow work unchanged. Every failure becomes an `ApiException` (`guardApi`); malformed JSON becomes "Unexpected response from the server".
+- Data providers watch `currentUserIdProvider`. Their cache is dropped on sign-out or account change, and they never call the API while signed out.
+- Automatic retries are off (`retry: noAutomaticRetry`). Screens show the error with **Try again**.
+- After a change, `ProfileActions` and `SkillActions` invalidate every provider that shows the data, so My profile, My skills and previews refresh. Changing the display or full name also re-reads `/auth/me` (`AuthController.refreshUser`), so the home greeting updates.
+- The router re-runs its redirect only when the **kind** of auth state changes, not when the same user's details are refreshed. Re-running it on a details refresh would undo a screen that had just closed.
+- Ended sessions: if a token refresh is rejected while a profile or skills screen is open, the API client reports it and the router returns to sign-in with "Your session has ended".
 
 ## Local ports
 

@@ -13,11 +13,20 @@ const refreshToken2 = 'refresh-token-2-dddddddd';
 
 /// A request as the fake server saw it.
 class RecordedRequest {
-  RecordedRequest(this.method, this.path, this.authorization, this.data);
+  RecordedRequest(
+    this.method,
+    this.path,
+    this.authorization,
+    this.data, {
+    this.query = const {},
+  });
   final String method;
   final String path;
   final String? authorization;
   final Object? data;
+
+  /// Query parameters (e.g. `search`, `page` for GET /skills).
+  final Map<String, dynamic> query;
 }
 
 /// What the fake server answers.
@@ -56,6 +65,7 @@ class FakeHttpAdapter implements HttpClientAdapter {
       options.path,
       auth is String ? auth : null,
       options.data,
+      query: Map.of(options.queryParameters),
     );
     requests.add(request);
     final response = await handler(request);

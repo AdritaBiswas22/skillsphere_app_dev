@@ -19,6 +19,8 @@ class AppTextField extends StatelessWidget {
     this.autocorrect = true,
     this.textCapitalization = TextCapitalization.none,
     this.maxLines = 1,
+    this.minLines,
+    this.maxLength,
     super.key,
   });
 
@@ -39,6 +41,10 @@ class AppTextField extends StatelessWidget {
   final bool autocorrect;
   final TextCapitalization textCapitalization;
   final int maxLines;
+  final int? minLines;
+
+  /// Shows a character counter and stops input at this length.
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +59,8 @@ class AppTextField extends StatelessWidget {
       enableSuggestions: autocorrect,
       textCapitalization: textCapitalization,
       maxLines: maxLines,
+      minLines: minLines,
+      maxLength: maxLength,
       validator: validator,
       onFieldSubmitted: onSubmitted,
       autovalidateMode: AutovalidateMode.onUserInteraction,

@@ -19,6 +19,28 @@ void main() {
     const signedOut = Unauthenticated();
     const loading = AuthLoading();
 
+    test(
+      'profile and skills screens are protected and survive the startup check',
+      () {
+        final protected = [
+          Routes.myProfile,
+          Routes.editProfile,
+          Routes.mySkills,
+          Routes.addSkill,
+          Routes.editSkill('abc'),
+          Routes.student('abc'),
+        ];
+        for (final path in protected) {
+          expect(redirect(signedOut, path), Routes.signIn, reason: path);
+          expect(redirect(signedIn, path), isNull, reason: path);
+        }
+        // A link to /skills opened at app start lands there once signed in.
+        final waiting = redirect(loading, Routes.mySkills)!;
+        expect(redirect(signedIn, waiting), Routes.mySkills);
+        expect(Routes.addSkillWith(type: 'LEARN'), '/skills/add?type=LEARN');
+      },
+    );
+
     test('while checking the session, everything waits on the splash screen and remembers the target', () {
       expect(redirect(loading, Routes.splash), isNull);
       final target = redirect(loading, '/verify-email?token=abc')!;

@@ -1,6 +1,20 @@
 /// Backend endpoints, relative to `AppConfig.apiBaseUrl` (`.../api/v1`).
-/// They mirror apps/backend/src/modules/auth/auth.controller.ts.
+/// They mirror the backend controllers in apps/backend/src/modules/
+/// (auth, profiles, skills).
 abstract final class ApiPaths {
+  // Profiles (all require sign-in)
+  static const myProfile = '/profiles/me';
+  static String publicProfile(String userId) =>
+      '/profiles/${Uri.encodeComponent(userId)}';
+
+  // Skills (all require sign-in)
+  static const skillCategories = '/skills/categories';
+  static const skills = '/skills';
+  static const mySkills = '/skills/me';
+  static String mySkill(String listingId) =>
+      '/skills/me/${Uri.encodeComponent(listingId)}';
+
+  // Auth
   static const register = '/auth/register';
   static const verifyEmail = '/auth/verify-email';
   static const resendVerification = '/auth/resend-verification';

@@ -86,6 +86,20 @@ class AuthController extends Notifier<AuthState> {
     _set(const Unauthenticated());
   }
 
+  /// Re-reads the signed-in user (e.g. after the profile name changed) so
+  /// screens showing the name stay current. Failures are ignored: the
+  /// session itself is unaffected, and a real session end is reported by
+  /// the API client through [onSessionExpired].
+  Future<void> refreshUser() async {
+    if (state is! Authenticated) return;
+    try {
+      final user = await _repository.fetchCurrentUser();
+      if (state is Authenticated) _set(Authenticated(user));
+    } on ApiException {
+      // Keep the current user.
+    }
+  }
+
   /// Called by the API client when a token refresh is rejected.
   void onSessionExpired() {
     if (state is! Unauthenticated) {
@@ -100,4 +114,13 @@ class AuthController extends Notifier<AuthState> {
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
+);
+
+/// The signed-in user's id, or null. Data providers watch this, so their
+/// cached data is dropped on sign-out and reloaded for the next account.
+final currentUserIdProvider = Provider<String?>(
+  (ref) => switch (ref.watch(authControllerProvider)) {
+    Authenticated(:final user) => user.id,
+    _ => null,
+  },
 );

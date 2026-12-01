@@ -11,6 +11,9 @@ abstract final class AppSpacing {
 
   /// Forms never get wider than this on tablets and landscape screens.
   static const maxContentWidth = 440.0;
+
+  /// Profile and list screens never get wider than this.
+  static const maxReadingWidth = 640.0;
 }
 
 /// Corner radii.

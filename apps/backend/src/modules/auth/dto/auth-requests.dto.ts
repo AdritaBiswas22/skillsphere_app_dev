@@ -13,7 +13,7 @@ import {
 
 const EMAIL_EXAMPLE = 'maya.fernandes@student.northbridge.example';
 /** Letters (any language), accents, spaces, apostrophes, hyphens and dots; must start with a letter. */
-const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}' .-]*$/u;
+export const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}' .-]*$/u;
 /** Our tokens are 43-character base64url strings; allow some slack, reject anything else early. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{20,200}$/;
 

@@ -9,11 +9,13 @@ import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard.js';
 import { buildThrottlers } from './modules/auth/rate-limit.js';
+import { ProfilesModule } from './modules/profiles/profiles.module.js';
+import { SkillsModule } from './modules/skills/skills.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
- * The root module. Infrastructure is registered here; feature modules
- * (users, skills, sessions, ...) are added in later phases.
+ * The root module: infrastructure plus the feature modules (auth, profiles,
+ * skills). Sessions, chat, reviews ... are added in later phases.
  */
 @Module({
   imports: [
@@ -37,6 +39,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     HealthModule,
     AuthModule,
+    ProfilesModule,
+    SkillsModule,
   ],
   providers: [
     // Global guards run in this order: rate limiting first (cheap), then authentication.

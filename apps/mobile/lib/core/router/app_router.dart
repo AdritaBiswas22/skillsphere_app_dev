@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,6 +10,13 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/profile/presentation/edit_profile_screen.dart';
+import '../../features/profile/presentation/my_profile_screen.dart';
+import '../../features/profile/presentation/public_profile_screen.dart';
+import '../../features/skills/data/skill_models.dart';
+import '../../features/skills/presentation/add_skill_screen.dart';
+import '../../features/skills/presentation/edit_skill_screen.dart';
+import '../../features/skills/presentation/my_skills_screen.dart';
 import '../../shared/widgets/splash_screen.dart';
 
 /// Route paths, in one place.
@@ -24,6 +32,20 @@ abstract final class Routes {
   static const forgotPassword = '/forgot-password';
   static const resetPassword = '/reset-password';
   static const home = '/home';
+
+  // Signed-in screens (Phase 6: profiles and skills).
+  static const myProfile = '/profile';
+  static const editProfile = '/profile/edit';
+  static const mySkills = '/skills';
+  static const addSkill = '/skills/add';
+  static String editSkill(String listingId) =>
+      '/skills/${Uri.encodeComponent(listingId)}/edit';
+  static String student(String userId) =>
+      '/students/${Uri.encodeComponent(userId)}';
+
+  /// [type] is `TEACH` or `LEARN` (pre-selects the tab).
+  static String addSkillWith({String? type}) =>
+      _withQuery(addSkill, {'type': type});
 
   /// Screens that work without signing in.
   static const public = {
@@ -56,6 +78,13 @@ abstract final class Routes {
       queryParameters: query.isEmpty ? null : query,
     ).toString();
   }
+}
+
+/// Closes the current screen, or - if it was opened directly (e.g. from a
+/// link) and nothing is underneath - goes to [fallback] instead.
+void popOrGo(BuildContext context, String fallback) {
+  final router = GoRouter.of(context);
+  router.canPop() ? router.pop() : router.go(fallback);
 }
 
 /// Where to send the user, given the auth state and the requested [location]
@@ -117,10 +146,16 @@ Uri? _safeFrom(Uri location) {
 final routerProvider = Provider<GoRouter>((ref) {
   // GoRouter re-runs `redirect` whenever this notifier changes.
   final authState = ValueNotifier<AuthState>(ref.read(authControllerProvider));
-  ref.listen<AuthState>(
-    authControllerProvider,
-    (_, next) => authState.value = next,
-  );
+  ref.listen<AuthState>(authControllerProvider, (previous, next) {
+    // Fresh details for the same signed-in user (e.g. a new display name)
+    // don't change where anyone may go, so they must not re-run navigation:
+    // a refresh then could undo a screen that was just closed.
+    final sameUser =
+        previous is Authenticated &&
+        next is Authenticated &&
+        previous.user.id == next.user.id;
+    if (!sameUser) authState.value = next;
+  });
 
   String? query(GoRouterState state, String name) {
     final value = state.uri.queryParameters[name];
@@ -170,6 +205,36 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.home,
         builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: Routes.myProfile,
+        builder: (context, state) => const MyProfileScreen(),
+      ),
+      GoRoute(
+        path: Routes.editProfile,
+        builder: (context, state) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: Routes.mySkills,
+        builder: (context, state) => const MySkillsScreen(),
+      ),
+      GoRoute(
+        path: Routes.addSkill,
+        builder: (context, state) => AddSkillScreen(
+          initialType: query(state, 'type') == SkillType.learn.apiValue
+              ? SkillType.learn
+              : SkillType.teach,
+        ),
+      ),
+      GoRoute(
+        path: '/skills/:listingId/edit',
+        builder: (context, state) =>
+            EditSkillScreen(listingId: state.pathParameters['listingId']!),
+      ),
+      GoRoute(
+        path: '/students/:userId',
+        builder: (context, state) =>
+            PublicProfileScreen(userId: state.pathParameters['userId']!),
       ),
     ],
   );

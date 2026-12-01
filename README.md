@@ -71,6 +71,24 @@ All endpoints are under `/api/v1/auth`. Every other endpoint needs `Authorizatio
 
 Errors use one format: `{ statusCode, error, code, message, path, timestamp }`. The `code` field (e.g. `EMAIL_NOT_VERIFIED`, `ACCESS_TOKEN_EXPIRED`, `REFRESH_TOKEN_REUSED`, `RATE_LIMITED`) tells the app what to do next. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#authentication-phase-3).
 
+## Profiles and skills API
+
+All endpoints need `Authorization: Bearer <access token>`. Students can only change their own profile and listings: the user id always comes from the token, never from the request.
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/v1/profiles/me` | Your full profile (including email and legal name) with your skill listings |
+| `PATCH /api/v1/profiles/me` | Update your profile. Send only the fields that change. Allowed: `fullName`, `displayName`, `firstName`, `lastName`, `headline`, `bio`, `fieldOfStudy`, `studyLevel`, `yearOfStudy`, `timezone`, `languages`, `isDiscoverable`. Anything else (email, avatar, university, role …) is rejected with `400`. |
+| `GET /api/v1/profiles/:userId` | Another student's **public** profile: display name, headline, bio, studies, time zone, languages, university name and skill listings. Never email, legal names or account details. Hidden, unverified, suspended and unknown accounts all return the same `404 PROFILE_NOT_FOUND`. |
+| `GET /api/v1/skills/categories` | Active skill categories in display order, with their number of active skills |
+| `GET /api/v1/skills?search=&categoryId=&page=&pageSize=` | Search the skill catalogue (case-insensitive name match, optional category, `pageSize` 1–50, default 20) |
+| `GET /api/v1/skills/me` | Your listings, split into `teaching` and `learning` |
+| `POST /api/v1/skills/me` | Add a listing: `{ skillId, type: TEACH \| LEARN, level: BEGINNER \| INTERMEDIATE \| ADVANCED \| EXPERT, description? }`. Duplicates → `409 SKILL_ALREADY_LISTED`; missing or inactive skill → `404 SKILL_NOT_FOUND`; at most 50 listings. |
+| `PATCH /api/v1/skills/me/:listingId` | Change a listing's `level` and/or `description` |
+| `DELETE /api/v1/skills/me/:listingId` | Remove a listing. The skill stays in the catalogue. |
+
+Someone else's listing id gets `404 LISTING_NOT_FOUND`, exactly like a missing one. Malformed ids get `400 INVALID_ID`. Students can't create, change or delete catalogue skills or categories.
+
 ### Demo data
 
 `npm run db:seed` creates fictional data only. Every domain uses the reserved `.example` top-level domain, so it can never reach a real person or university.
@@ -110,6 +128,7 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
 
 - **Phase 4:** networking, secure token storage, safe token refresh, auth state and route protection.
 - **Phase 5:** the complete sign-in experience. It covers login, registration, email verification (link or code), forgot and reset password, and sign-out, all against the real backend.
+- **Phase 6:** student profiles and skills. Students can view and edit their profile and preview how others see it. They can manage the skills they teach and want to learn: search the catalogue, filter by category, set a level, add, edit or remove. Categories and skills always come from the backend.
 
 ```powershell
 cd apps\mobile
@@ -123,6 +142,7 @@ flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:
 |---|---|
 | `flutter test` | Unit and widget tests (fake network and storage; no backend needed) |
 | `flutter test integration_test/auth_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end auth flow on the emulator. Needs the backend and Mailpit running. Creates one fictional test account per run. |
+| `flutter test integration_test/profile_skills_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end profile and skills flow on the emulator (same prerequisites). Creates one fictional test account per run and changes only that account. |
 | `flutter analyze` | Static analysis |
 | `dart format lib test` | Format code |
 | `flutter build apk --debug --dart-define-from-file=env/dev.json` | Debug APK |
