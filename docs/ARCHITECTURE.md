@@ -396,7 +396,8 @@ apps/mobile/lib/
 │   ├── auth/
 │   │   ├── application/auth_controller.dart  AuthState (loading / unauthenticated(reason) / authenticated) + AuthController
 │   │   ├── data/auth_models.dart, auth_repository.dart  Tokens & user models; login / me / logout calls
-│   │   └── presentation/sign_in_placeholder_screen.dart  Placeholder until Phase 5
+│   │   ├── domain/auth_validators.dart  Form rules mirroring the backend (Phase 5)
+│   │   └── presentation/          Login, register, verify-email, forgot/reset-password screens (Phase 5)
 │   └── home/presentation/home_screen.dart  Placeholder home
 └── shared/widgets/splash_screen.dart
 ```
@@ -471,12 +472,80 @@ response 401 on a protected request (not yet retried)
 
 ### Route protection
 
-`authRedirect(authState, location)` is a pure function that GoRouter calls on every navigation and whenever the auth state changes:
-- **Loading** → splash.
-- **Signed out** → only public routes (currently `/sign-in`). Anything else goes to `/sign-in`.
-- **Signed in** → splash or sign-in go to `/home`.
+`authRedirect(authState, location)` is a pure function that GoRouter calls on every navigation and whenever the auth state changes. `location` is the full URI, path plus query.
+- **Loading** → `/splash?from=<requested location>`, so a link opened at app start isn't lost.
+- **Signed out** → public routes only: `/sign-in`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`. Anything else goes to `/sign-in`. A remembered `from` is used if it's public.
+- **Signed in** → `/sign-in`, `/register` and `/forgot-password` go to `/home`. `/verify-email` and `/reset-password` stay reachable, so email links work while signed in. A remembered `from` is used unless it's one of those signed-out-only screens.
+- **`from` safety:** it's accepted only if it's an in-app path (no scheme, no host), so a crafted link can't redirect elsewhere.
 
-Phase 5 adds register, verify-email, forgot-password and reset-password to `Routes.public`.
+## Mobile authentication screens (Phase 5)
+
+### Screens and routes
+
+| Route | Screen | Backend endpoint |
+|---|---|---|
+| `/sign-in?email=` | `LoginScreen`: email, password (show/hide), forgot-password link, register link, session-expired / offline banners | `POST /auth/login` (through `AuthController.login`) |
+| `/register` | `RegisterScreen`: full name, university email, password, confirm | `POST /auth/register` |
+| `/verify-email?token=&email=` | `VerifyEmailScreen`: auto-verifies a link token, manual code entry (also accepts the whole pasted link), resend with a 60 s cool-down | `POST /auth/verify-email`, `POST /auth/resend-verification` |
+| `/forgot-password?email=` | `ForgotPasswordScreen`: email → generic "check your email" | `POST /auth/forgot-password` |
+| `/reset-password?token=&email=` | `ResetPasswordScreen`: code (pre-filled from the link), new password and confirm | `POST /auth/reset-password` |
+| `/home` | `HomeScreen`: greeting, sign out (with confirmation) | `POST /auth/logout` (through `AuthController.logout`) |
+
+How the screens are wired:
+- **Session state:** only login and logout change it, through the existing `AuthController`. There's no second auth provider.
+- **Other calls:** registration, verification and password reset go through `AuthRepository`, and only return the server's message.
+- **After sign-in:** the router moves the user to home from the auth state. The login screen itself never navigates after a sign-in, which avoids navigation loops.
+
+### Behaviour that mirrors the backend
+
+| Backend behaviour | App behaviour |
+|---|---|
+| The university domain is decided by the server | Nothing is hard-coded. `UNIVERSITY_DOMAIN_NOT_ALLOWED` is shown on the email field. |
+| Duplicate registration answers like a new one | The same "Check your inbox" screen; the app never says "already registered" |
+| Register never signs in | No tokens are stored after registering; the next step is verification |
+| `EMAIL_NOT_VERIFIED` (only after a correct password) | An explanation plus a **Verify email** button, the clear next step |
+| `INVALID_OR_EXPIRED_TOKEN` (expired, used or replaced link) | An explanation plus **Send a new link** / **Request a new link** |
+| Resend / forgot-password are generic, with a 60 s cooldown per account | The server's message is shown as-is; the resend button pauses 60 s |
+| `ACCOUNT_SUSPENDED`, `RATE_LIMITED`, network errors | Specific, friendly messages (`auth_error_text.dart`) |
+| A password reset ends every session | If signed in on this device, the local session is cleared too |
+
+### Form validation
+
+`features/auth/domain/auth_validators.dart` mirrors the backend DTOs and `password-policy.ts`:
+- **Email:** trimmed, lower-cased, at most 254 characters.
+- **Name:** 2–100 characters, letters (any script), spaces, `'`, `.`, `-`.
+- **Password:** 12–128 characters, with a letter and a number or symbol, not a single repeated character, and not containing the email name.
+- **Confirmation:** must match.
+- **Code:** a 20–200 character token, or a whole pasted link.
+
+The common-password list is deliberately **not** copied into the app, because two lists would drift. The server rejects such passwords and its message is shown.
+
+### Email links and deep links
+
+The backend's links are `{EMAIL_LINK_BASE_URL}/verify-email?token=…` and `/reset-password?token=…`, with base `https://app.skillsphere.example`. Every email also contains the token as a code.
+
+- **Routing:** GoRouter routes `/verify-email` and `/reset-password` match those paths and read `token` from the query.
+- **Android:** an intent filter (https, host `app.skillsphere.example`, paths `/verify-email` and `/reset-password`) plus `flutter_deeplinking_enabled` hand opened links to the router.
+- **`autoVerify` is `false`.** Android 12+ only opens https links in an app *automatically* after the domain proves ownership through `/.well-known/assetlinks.json`, and a reserved `.example` domain can't host it. In development:
+  - **Paste the code** from the email into the app. This always works.
+  - **Or open the link through `adb`**, or after enabling the link under the app's "Open by default" settings (see `docs/SETUP.md`).
+- **For production (Phase 14):**
+  1. Set `EMAIL_LINK_BASE_URL` to a real domain and change the manifest `android:host` to match.
+  2. Host `assetlinks.json` with the release signing certificate fingerprint.
+  3. Set `autoVerify="true"`.
+  4. For iOS, add Associated Domains (universal links). That needs a Mac.
+
+### Design system
+
+- **Theme:** `core/theme/app_theme.dart` defines `AppSpacing`, `AppRadius` and the Material 3 theme:
+  - colours from the brand indigo, with contrast handled by `ColorScheme.fromSeed`;
+  - rounded filled inputs, 52 px buttons and 48 px minimum tap targets.
+- **Shared widgets:** `shared/widgets/` holds:
+  - `AuthScaffold` (scrolls, keyboard-safe, max width 440 for tablets) and `BrandHeader`;
+  - `AppTextField`, `EmailField` and `PasswordField` (show/hide toggle with screen-reader tooltips, autofill hints, password-manager friendly);
+  - `PrimaryButton` (spinner, blocks double submissions), `StatusBanner` (error/info/success, announced to screen readers) and `ResultView`.
+
+No animation or UI packages were added.
 
 ### Logging and errors
 

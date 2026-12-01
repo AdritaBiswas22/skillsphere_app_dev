@@ -62,6 +62,57 @@ class AuthRepository {
     }
   }
 
+  // ─── Public account endpoints (no tokens involved) ───────────────────────
+  // Each returns the backend's `message`. register, resend-verification and
+  // forgot-password answer identically whether or not an account exists, and
+  // the app shows that message as-is so it never reveals more than the server.
+
+  /// `POST /auth/register` → 202. Does NOT sign in (the email must be verified first).
+  Future<String> register({
+    required String fullName,
+    required String email,
+    required String password,
+    required String confirmPassword,
+  }) => _postForMessage(ApiPaths.register, {
+    'fullName': fullName,
+    'email': email,
+    'password': password,
+    'confirmPassword': confirmPassword,
+  });
+
+  /// `POST /auth/verify-email` with the token from the email link or code.
+  Future<String> verifyEmail(String token) =>
+      _postForMessage(ApiPaths.verifyEmail, {'token': token});
+
+  /// `POST /auth/resend-verification` → generic 202.
+  Future<String> resendVerification(String email) =>
+      _postForMessage(ApiPaths.resendVerification, {'email': email});
+
+  /// `POST /auth/forgot-password` → generic 202.
+  Future<String> requestPasswordReset(String email) =>
+      _postForMessage(ApiPaths.forgotPassword, {'email': email});
+
+  /// `POST /auth/reset-password`. On success the server ends every session.
+  Future<String> resetPassword({
+    required String token,
+    required String newPassword,
+    required String confirmPassword,
+  }) => _postForMessage(ApiPaths.resetPassword, {
+    'token': token,
+    'newPassword': newPassword,
+    'confirmPassword': confirmPassword,
+  });
+
+  Future<String> _postForMessage(String path, Map<String, String> body) =>
+      _guard(() async {
+        final response = await _dio.post<Map<String, dynamic>>(
+          path,
+          data: body,
+        );
+        final message = response.data?['message'];
+        return message is String ? message : '';
+      });
+
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();

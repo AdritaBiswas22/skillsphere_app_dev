@@ -116,12 +116,30 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 4.10 Tests: 47/47 (storage 7, errors 5, API client 8, refresh 8, auth state 11, router 7, app smoke 1). A mutation check proved the concurrency test fails when single-flight is removed.
 - [x] 4.11 `dart format` clean, `flutter analyze` no issues, debug APK built, installed and launched on `SkillSphere_Pixel_8`; APK manifest checked (INTERNET, allowBackup=false, debug-only cleartext to 10.0.2.2/localhost)
 
+- [x] Phase 4 committed as `65ee5a0` (approved by the user)
+
+## Phase 5 – Mobile authentication ✅ (verified and committed 2026-12-01)
+
+- [x] 5.1 Inspected the Phase 4 code and the real backend contract (DTOs, messages, error codes, email link format `{EMAIL_LINK_BASE_URL}/verify-email?token=` and `/reset-password?token=`). No backend changes needed.
+- [x] 5.2 Login screen (show/hide password, forgot link, register link, loading, field validation, specific errors, "Verify email" next step for unverified accounts)
+- [x] 5.3 Registration screen (name, university email, password + confirm; mirrors the backend rules; the server decides the domain; no auto sign-in; duplicate emails get the same result)
+- [x] 5.4 Email verification (auto-verify from link, manual code or pasted link, expired/used handling, resend with 60 s cool-down)
+- [x] 5.5 Forgot-password (generic response) and reset-password screens (code from link or email, new password + confirm; ends the local session if signed in)
+- [x] 5.6 Router: public routes, signed-out-only routes, deep links remembered through the startup check (`/splash?from=`, in-app paths only)
+- [x] 5.7 Design system: `AppSpacing`, `AppRadius`, themed inputs and buttons; `AuthScaffold`, `BrandHeader`, `AppTextField`, `EmailField`, `PasswordField`, `PrimaryButton`, `StatusBanner`, `ResultView`
+- [x] 5.8 Android deep links for the backend's email links (intent filter for `https://app.skillsphere.example`, `autoVerify=false` in development)
+- [x] 5.9 Tests: 93/93 unit + widget tests. A real end-to-end integration test (`integration_test/auth_flow_test.dart`) passes 10/10 on the emulator against the real backend and Mailpit.
+- [x] 5.10 Deep links checked on the emulator via `adb` (cold start → verify screen; running app → reset screen)
+- [x] 5.11 `dart format` clean, `flutter analyze` no issues, debug APK built and installed
+- [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
+- Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
+
 ## Roadmap
 
 - [x] Phase 2 – Database design (see above)
 - [x] Phase 3 – Authentication (see above)
 - [x] Phase 4 – Flutter foundation (see above)
-- [ ] Phase 5 – Mobile authentication
+- [x] Phase 5 – Mobile authentication (see above)
 - [ ] Phase 6 – Student profiles and skills
 - [ ] Phase 7 – Skill discovery
 - [ ] Phase 8 – Learning sessions

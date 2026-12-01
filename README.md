@@ -106,7 +106,10 @@ Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. I
 
 ## Mobile app (`apps/mobile`)
 
-Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 · Material via `material_ui` (Flutter 3.47+). Phase 4 is the foundation only: networking, secure token storage, safe token refresh, auth state and route protection. The sign-in and registration screens come in Phase 5.
+Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 · Material via `material_ui` (Flutter 3.47+).
+
+- **Phase 4:** networking, secure token storage, safe token refresh, auth state and route protection.
+- **Phase 5:** the complete sign-in experience. It covers login, registration, email verification (link or code), forgot and reset password, and sign-out, all against the real backend.
 
 ```powershell
 cd apps\mobile
@@ -119,6 +122,7 @@ flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:
 | Command | What it does |
 |---|---|
 | `flutter test` | Unit and widget tests (fake network and storage; no backend needed) |
+| `flutter test integration_test/auth_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end auth flow on the emulator. Needs the backend and Mailpit running. Creates one fictional test account per run. |
 | `flutter analyze` | Static analysis |
 | `dart format lib test` | Format code |
 | `flutter build apk --debug --dart-define-from-file=env/dev.json` | Debug APK |

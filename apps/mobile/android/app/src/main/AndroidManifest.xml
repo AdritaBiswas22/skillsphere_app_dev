@@ -30,6 +30,23 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Email links from the backend open in the app (GoRouter handles the path):
+                   {EMAIL_LINK_BASE_URL}/verify-email?token=...
+                   {EMAIL_LINK_BASE_URL}/reset-password?token=...
+                 The host must match EMAIL_LINK_BASE_URL in apps/backend/.env.
+                 autoVerify is false: Android only opens https links in an app
+                 automatically after the domain hosts /.well-known/assetlinks.json,
+                 which the reserved development domain can't. Production (Phase 14):
+                 real domain + assetlinks.json + autoVerify="true". -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="app.skillsphere.example"/>
+                <data android:path="/verify-email"/>
+                <data android:path="/reset-password"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

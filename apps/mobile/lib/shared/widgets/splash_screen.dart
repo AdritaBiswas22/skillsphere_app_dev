@@ -1,22 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_theme.dart';
+import 'auth_scaffold.dart';
+
 /// Shown at startup while the stored session is checked.
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return const Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'SkillSphere',
-              style: Theme.of(context).textTheme.headlineMedium,
+            BrandHeader(
+              title: 'SkillSphere',
+              subtitle: 'Learn from each other.',
             ),
-            const SizedBox(height: 24),
-            const CircularProgressIndicator(),
+            SizedBox(height: AppSpacing.xl),
+            CircularProgressIndicator(semanticsLabel: 'Loading'),
           ],
         ),
       ),

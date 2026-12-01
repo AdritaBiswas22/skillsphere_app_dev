@@ -180,13 +180,43 @@ The app reads `API_BASE_URL` at build time:
 
 To use your own value, copy `env/dev.example.json` to `env/dev.json` (git-ignored), edit it, and run `flutter run --dart-define-from-file=env/dev.json`. Debug builds only allow plain HTTP to `10.0.2.2`, `localhost` and `127.0.0.1` (`android/app/src/debug/res/xml/network_security_config.xml`). To use your PC's Wi-Fi IP instead, add it there.
 
+### Try the authentication flow by hand
+
+1. Start Mailpit (`scripts\start-mailpit.ps1`) and the backend (`npm run start:dev` in `apps\backend`).
+2. Start the emulator and run the app: `flutter run --dart-define-from-file=env/dev.example.json`.
+3. Tap **Create an account**. Use an email on a participating university's domain, e.g. `you@student.northbridge.example`. A domain like `gmail.com` is rejected by the server.
+4. Open http://localhost:8025, open "Verify your SkillSphere email", copy the code, and paste it into the app (or paste the whole link).
+5. Sign in. Close and reopen the app: you stay signed in.
+6. Sign out via the icon at the top right. Try **Forgot password?**, then read the reset email in Mailpit the same way.
+
+### Open an email link in the app (Android, development)
+
+The links in emails point to `https://app.skillsphere.example/...`. That domain can't be verified, so Android doesn't open them in the app automatically. You have two options:
+
+```powershell
+# Option 1: open a link directly in the app with adb (copy the link from Mailpit)
+adb shell am start -W -a android.intent.action.VIEW -d "https://app.skillsphere.example/verify-email?token=PASTE_TOKEN" com.adritabiswas.skillsphere
+
+# Option 2: allow the app to open these links, then tap links normally on the emulator
+adb shell pm set-app-links --package com.adritabiswas.skillsphere 0 all   # reset
+adb shell pm set-app-links-user-selection --user cur --package com.adritabiswas.skillsphere true app.skillsphere.example
+```
+
+Pasting the code from the email into the app always works too.
+
 ### Tests and checks
 
 ```powershell
-flutter test            # 47 unit + widget tests; fake network and storage, no backend or emulator needed
+flutter test            # unit + widget tests; fake network and storage, no backend or emulator needed
 flutter analyze         # expect: No issues found!
-dart format lib test    # formatting
+dart format lib test integration_test
+
+# Real end-to-end auth flow on the emulator (backend + Mailpit must be running).
+# Creates one fictional account per run (mobile.it.<random>@student.northbridge.example).
+flutter test integration_test/auth_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json
 ```
+
+The integration test checks domain rejection, registration, login before and after verification, verification through the real Mailpit email, token persistence, session restore after a restart, token refresh with rotation, logout, and forgot/reset password.
 
 Notes for Flutter 3.47+:
 - **Material moved** into the official `material_ui` package. Import `package:material_ui/material_ui.dart`; `package:flutter/material.dart` is deprecated.
@@ -229,6 +259,9 @@ pg_isready -h localhost -p 5432
 | App shows "Couldn't reach SkillSphere to restore your session" | The backend isn't running or the address is wrong. Start it and tap **Try again**. The stored session is kept. |
 | App says "Your session has ended" | The server rejected the refresh token (expired, logged out elsewhere, password reset or reuse detected). Sign in again. |
 | `'package:flutter/material.dart' is deprecated` | Flutter 3.47+: import `package:material_ui/material_ui.dart` instead. |
+| Tapping an email link opens the browser instead of the app | Expected for the unverifiable development domain. Paste the code, or use the `adb` commands in section 6. |
+| Registration says the email domain isn't part of SkillSphere | Use a domain of a seeded, active university (e.g. `student.northbridge.example`). The list lives in the database, not the app. |
+| "Too many attempts" while testing sign-in | The backend allows 5 attempts per email per 15 minutes. Wait, or restart the backend to reset its in-memory counters. |
 
 ## 9. Change log of machine configuration (2026-12-01)
 

@@ -3,34 +3,115 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/application/auth_controller.dart';
-import '../../features/auth/presentation/sign_in_placeholder_screen.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/register_screen.dart';
+import '../../features/auth/presentation/reset_password_screen.dart';
+import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../shared/widgets/splash_screen.dart';
 
 /// Route paths, in one place.
+///
+/// `/verify-email` and `/reset-password` match the links the backend puts in
+/// its emails (`{EMAIL_LINK_BASE_URL}/verify-email?token=...`), so an opened
+/// link lands on the right screen.
 abstract final class Routes {
   static const splash = '/splash';
   static const signIn = '/sign-in';
+  static const register = '/register';
+  static const verifyEmail = '/verify-email';
+  static const forgotPassword = '/forgot-password';
+  static const resetPassword = '/reset-password';
   static const home = '/home';
 
-  /// Screens that work without signing in. Phase 5 adds register,
-  /// verify-email, forgot-password and reset-password here.
-  static const public = {signIn};
+  /// Screens that work without signing in.
+  static const public = {
+    signIn,
+    register,
+    verifyEmail,
+    forgotPassword,
+    resetPassword,
+  };
+
+  /// Public screens that make no sense once signed in (they go to home).
+  /// verify-email and reset-password stay reachable, so an email link
+  /// tapped while signed in still works.
+  static const signedOutOnly = {signIn, register, forgotPassword};
+
+  static String signInWith({String? email}) =>
+      _withQuery(signIn, {'email': email});
+  static String verifyEmailWith({String? email, String? token}) =>
+      _withQuery(verifyEmail, {'email': email, 'token': token});
+  static String resetPasswordWith({String? email}) =>
+      _withQuery(resetPassword, {'email': email});
+
+  static String _withQuery(String path, Map<String, String?> params) {
+    final query = {
+      for (final e in params.entries)
+        if (e.value != null && e.value!.isNotEmpty) e.key: e.value!,
+    };
+    return Uri(
+      path: path,
+      queryParameters: query.isEmpty ? null : query,
+    ).toString();
+  }
 }
 
-/// Where to send the user, given the auth state and the requested location.
-/// Returns null to stay. Pure function, so it's easy to test.
-String? authRedirect(AuthState auth, String location) {
+/// Where to send the user, given the auth state and the requested [location]
+/// (path + query). Returns null to stay. Pure function, so it's easy to test.
+String? authRedirect(AuthState auth, Uri location) {
+  final path = location.path;
   switch (auth) {
     case AuthLoading():
-      return location == Routes.splash ? null : Routes.splash;
+      if (path == Routes.splash) return null;
+      // Remember where the user was going (e.g. a verification link opened at
+      // app start) and continue there once the session check is done.
+      // Android delivers deep links as full URLs (https://host/path?query);
+      // only the in-app part is kept (the host was already restricted by the
+      // manifest's intent filter, and routes only match paths).
+      final inApp = Uri(
+        path: path,
+        query: location.query.isEmpty ? null : location.query,
+      );
+      return Uri(
+        path: Routes.splash,
+        queryParameters: {'from': inApp.toString()},
+      ).toString();
     case Unauthenticated():
-      return Routes.public.contains(location) ? null : Routes.signIn;
+      if (path == Routes.splash) {
+        final from = _safeFrom(location);
+        return from != null && Routes.public.contains(from.path)
+            ? from.toString()
+            : Routes.signIn;
+      }
+      return Routes.public.contains(path) ? null : Routes.signIn;
     case Authenticated():
-      final onEntryScreen =
-          location == Routes.splash || Routes.public.contains(location);
-      return onEntryScreen ? Routes.home : null;
+      if (path == Routes.splash) {
+        final from = _safeFrom(location);
+        final usable =
+            from != null &&
+            from.path != Routes.splash &&
+            !Routes.signedOutOnly.contains(from.path);
+        return usable ? from.toString() : Routes.home;
+      }
+      return Routes.signedOutOnly.contains(path) ? Routes.home : null;
   }
+}
+
+/// The `from` target, accepted only if it is an in-app path (never another
+/// site), so a crafted link can't redirect the user elsewhere.
+Uri? _safeFrom(Uri location) {
+  final raw = location.queryParameters['from'];
+  if (raw == null) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null ||
+      uri.hasScheme ||
+      uri.hasAuthority ||
+      !uri.path.startsWith('/')) {
+    return null;
+  }
+  return uri;
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -41,11 +122,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     (_, next) => authState.value = next,
   );
 
+  String? query(GoRouterState state, String name) {
+    final value = state.uri.queryParameters[name];
+    return value == null || value.isEmpty ? null : value;
+  }
+
   final router = GoRouter(
     initialLocation: Routes.splash,
     refreshListenable: authState,
-    redirect: (context, state) =>
-        authRedirect(authState.value, state.matchedLocation),
+    redirect: (context, state) => authRedirect(authState.value, state.uri),
     routes: [
       GoRoute(
         path: Routes.splash,
@@ -53,7 +138,34 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: Routes.signIn,
-        builder: (context, state) => const SignInPlaceholderScreen(),
+        builder: (context, state) =>
+            LoginScreen(initialEmail: query(state, 'email')),
+      ),
+      GoRoute(
+        path: Routes.register,
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: Routes.verifyEmail,
+        builder: (context, state) => VerifyEmailScreen(
+          // A new key per token, so opening a second link restarts the screen.
+          key: ValueKey('verify-${query(state, 'token')}'),
+          token: query(state, 'token'),
+          email: query(state, 'email'),
+        ),
+      ),
+      GoRoute(
+        path: Routes.forgotPassword,
+        builder: (context, state) =>
+            ForgotPasswordScreen(initialEmail: query(state, 'email')),
+      ),
+      GoRoute(
+        path: Routes.resetPassword,
+        builder: (context, state) => ResetPasswordScreen(
+          key: ValueKey('reset-${query(state, 'token')}'),
+          token: query(state, 'token'),
+          email: query(state, 'email'),
+        ),
       ),
       GoRoute(
         path: Routes.home,
