@@ -100,11 +100,27 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] E2E tests: 74/74 (adds 38 auth tests, 3 rate-limit tests, 3 new constraint tests). Isolated test data, cleaned up, row counts verified.
   - [x] Live check through Mailpit: register → email → verify → login → me → refresh → reuse detected → forgot-password email
 
+- [x] Phase 3 committed as `59bfc97` (approved by the user)
+
+## Phase 4 – Flutter foundation ✅ (verified and committed 2026-12-01)
+
+- [x] 4.1 Inspected the repo, docs, the backend auth contract (fields, error format, codes) and package compatibility. No backend changes needed.
+- [x] 4.2 Flutter project in the empty `apps/mobile` (`com.adritabiswas.skillsphere`, Android + iOS); feature-first `lib/` structure
+- [x] 4.3 Dependencies (exact pins): flutter_riverpod 3.5.0, go_router 18.1.4, dio 5.11.1, flutter_secure_storage 11.2.0, material_ui 1.11.1 (Flutter 3.47+ Material package). Code generation and a logging package deliberately not added.
+- [x] 4.4 Riverpod providers for config, storage, network adapter, refresher, Dio, repository, auth state and router (all overridable in tests)
+- [x] 4.5 GoRouter with splash / sign-in placeholder / home placeholder and a pure, tested `authRedirect` route guard
+- [x] 4.6 `SecureTokenStorage` (save/read/clear; malformed or unreadable values handled safely); Android backups disabled
+- [x] 4.7 Dio client: base URL from `API_BASE_URL`, JSON, timeouts, `ApiException` error mapping, redacting logs, tokens only on protected endpoints
+- [x] 4.8 Single-flight refresh: concurrent 401s share one `POST /auth/refresh`; a stale 401 reuses the newer token; retry at most once; public endpoints never refreshed; a rejected refresh clears tokens and reports the expired session once; offline keeps tokens
+- [x] 4.9 `AuthController`: loading / unauthenticated (signedOut, sessionExpired, offline) / authenticated; startup confirms the session with the server; login and logout methods (no UI yet)
+- [x] 4.10 Tests: 47/47 (storage 7, errors 5, API client 8, refresh 8, auth state 11, router 7, app smoke 1). A mutation check proved the concurrency test fails when single-flight is removed.
+- [x] 4.11 `dart format` clean, `flutter analyze` no issues, debug APK built, installed and launched on `SkillSphere_Pixel_8`; APK manifest checked (INTERNET, allowBackup=false, debug-only cleartext to 10.0.2.2/localhost)
+
 ## Roadmap
 
 - [x] Phase 2 – Database design (see above)
 - [x] Phase 3 – Authentication (see above)
-- [ ] Phase 4 – Flutter foundation
+- [x] Phase 4 – Flutter foundation (see above)
 - [ ] Phase 5 – Mobile authentication
 - [ ] Phase 6 – Student profiles and skills
 - [ ] Phase 7 – Skill discovery

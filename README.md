@@ -20,7 +20,7 @@ Each app is an independent project with its own dependencies.
 
 | Layer | Technologies |
 |---|---|
-| Mobile | Flutter, Dart, Riverpod, GoRouter, Dio, flutter_secure_storage, socket_io_client |
+| Mobile | Flutter 3.50, Dart 3.14, Riverpod 3, GoRouter 18, Dio 5, flutter_secure_storage 11, material_ui (socket_io_client in Phase 9) |
 | Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO (Phase 9) |
 | Local email testing | Mailpit (local inbox, development only) |
 | Background jobs | Redis-compatible server + BullMQ (from Phase 10) |
@@ -104,7 +104,28 @@ Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. I
 | `npm run db:seed` | Add the demo data (only creates missing rows) |
 | `npm run prisma:studio` | Browse the database in a web UI |
 
-The mobile app (Phase 4) and the admin dashboard (Phase 12) get their own sections when they are built.
+## Mobile app (`apps/mobile`)
+
+Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 · Material via `material_ui` (Flutter 3.47+). Phase 4 is the foundation only: networking, secure token storage, safe token refresh, auth state and route protection. The sign-in and registration screens come in Phase 5.
+
+```powershell
+cd apps\mobile
+flutter pub get
+copy env\dev.example.json env\dev.json          # optional: your local API address (git-ignored)
+flutter emulators --launch SkillSphere_Pixel_8
+flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:3000/api/v1
+```
+
+| Command | What it does |
+|---|---|
+| `flutter test` | Unit and widget tests (fake network and storage; no backend needed) |
+| `flutter analyze` | Static analysis |
+| `dart format lib test` | Format code |
+| `flutter build apk --debug --dart-define-from-file=env/dev.json` | Debug APK |
+
+The emulator reaches the backend on your PC at `10.0.2.2`. See [docs/SETUP.md](docs/SETUP.md#6-mobile-app-appsmobile) for real phones.
+
+The admin dashboard (Phase 12) gets its own section when it is built.
 
 ## Documentation
 

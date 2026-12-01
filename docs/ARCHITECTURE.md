@@ -124,9 +124,9 @@ Since Phase 3, errors may also carry a machine-readable `code`, e.g. `"code": "E
 
 1. **REST via Dio** for normal requests, e.g. `POST /api/v1/auth/login`.
 2. **JWT auth**: a short-lived *access token* (about 15 min) is sent as `Authorization: Bearer …`. A long-lived *refresh token* (stored hashed on the server) obtains new access tokens.
-3. **Dio interceptors** attach the token automatically. On a `401` they refresh it once and retry.
+3. **Dio interceptors** attach the token automatically. On a `401` they refresh it (one shared refresh at a time) and retry once. See [Mobile app foundation](#mobile-app-foundation-phase-4).
 4. **flutter_secure_storage** keeps the tokens in the Android Keystore or iOS Keychain.
-5. **Socket.IO** carries real-time chat. The client authenticates during the handshake with its access token.
+5. **Socket.IO** carries real-time chat (Phase 9). The client authenticates during the handshake with its access token.
 6. The Android emulator reaches the PC's `localhost` at **`10.0.2.2`**.
 
 ## Backend ↔ database (Prisma)
@@ -371,6 +371,129 @@ A blocked request gets `429` with `code: RATE_LIMITED`. Unknown emails are limit
 - Rate-limit counters are per server process (see above).
 - Expired and used tokens are kept. A clean-up job comes in Phase 10.
 - No "list my sessions/devices" endpoint yet. The data (`user_agent`, `ip_address`, `family_id`) is already stored.
+
+## Mobile app foundation (Phase 4)
+
+### Folder structure (feature-first)
+
+```
+apps/mobile/lib/
+├── main.dart                     ProviderScope + app
+├── app.dart                      MaterialApp.router (theme + GoRouter)
+├── core/
+│   ├── config/app_config.dart    API base URL (--dart-define API_BASE_URL), timeouts; HTTPS required in release
+│   ├── constants/api_paths.dart  Backend paths and which are public
+│   ├── errors/api_exception.dart One error type (network, timeout, validation, unauthorized, ...) with the backend `code`
+│   ├── network/
+│   │   ├── dio_client.dart        Dio factories + Riverpod providers
+│   │   ├── auth_interceptor.dart  Attaches the access token; on 401: shared refresh, retry once
+│   │   ├── token_refresher.dart   Single-flight refresh (only one refresh request at a time)
+│   │   └── safe_log_interceptor.dart  Logs method/path/status only
+│   ├── router/app_router.dart    Routes + authRedirect (route protection)
+│   ├── storage/token_storage.dart  TokenStorage interface + SecureTokenStorage
+│   └── theme/app_theme.dart      Material 3 theme
+├── features/
+│   ├── auth/
+│   │   ├── application/auth_controller.dart  AuthState (loading / unauthenticated(reason) / authenticated) + AuthController
+│   │   ├── data/auth_models.dart, auth_repository.dart  Tokens & user models; login / me / logout calls
+│   │   └── presentation/sign_in_placeholder_screen.dart  Placeholder until Phase 5
+│   └── home/presentation/home_screen.dart  Placeholder home
+└── shared/widgets/splash_screen.dart
+```
+
+Deliberately **not** used yet:
+- **Code generation** (`riverpod_annotation`, `json_serializable`, `freezed`): two small models don't justify a `build_runner` step.
+- **A logging package:** `dart:developer` plus our own redacting logger is enough.
+
+### Riverpod providers (dependency injection)
+
+| Provider | Gives | Tests override it with |
+|---|---|---|
+| `appConfigProvider` | `AppConfig` | a test URL |
+| `secureStorageProvider` → `tokenStorageProvider` | `TokenStorage` | `InMemoryTokenStorage` |
+| `httpClientAdapterProvider` | `null` = real network | `FakeHttpAdapter` |
+| `tokenRefresherProvider`, `dioProvider` | refresher and the authenticated Dio | built from the fakes above |
+| `authRepositoryProvider` | `AuthRepository` | — |
+| `authControllerProvider` | `AuthState` | — |
+| `routerProvider` | `GoRouter` | — |
+
+There's no global mutable state. Everything is created by providers, so tests swap the network and storage without touching app code.
+
+### Token storage
+
+- `SecureTokenStorage` stores **only** the access and refresh tokens.
+  - **Android:** `AndroidOptions()`, which uses Keystore-protected RSA-OAEP plus AES-GCM and resets itself on keystore errors.
+  - **iOS:** `first_unlock_this_device`, so tokens are never synced to iCloud or other devices.
+- **Missing, blank or malformed values** are treated as "no token" and deleted. **An unreadable keystore** clears the tokens instead of crashing.
+- **Tokens are never kept elsewhere:** not in SharedPreferences, plain files or long-lived app state. `AuthState` holds the user, not tokens.
+- **Android backups are off:** `allowBackup="false"`, plus `data_extraction_rules.xml` for Android 12+. Tokens never leave the device, and a restore can't bring back data whose keys are gone.
+
+### How a request is handled
+
+```
+request ──► AuthInterceptor
+             ├─ public path (login, register, refresh, logout, verify, reset, forgot)? → no token, never refreshed/retried
+             └─ protected path → "Authorization: Bearer <access token>"
+response 401 on a protected request (not yet retried)
+             └─► TokenRefresher.refresh(failedAccessToken)
+                  ├─ another refresh is running?        → wait for it (shared Future)
+                  ├─ stored token already newer?        → use it, no new refresh
+                  ├─ no refresh token stored            → clear tokens, session expired
+                  └─ POST /auth/refresh {refreshToken}  (separate Dio without the auth interceptor)
+                        ├─ 200 → save both new tokens   → retry the request ONCE with the new token
+                        ├─ 400/401/403 (expired, revoked, REFRESH_TOKEN_REUSED) → clear tokens, session expired (reported once)
+                        └─ offline / timeout / 5xx      → keep tokens, fail this request
+```
+
+**Why the refresh is single-flight:**
+- The backend lets each refresh token work **once**, and re-using one **ends the whole session**.
+- If five requests hit an expired token together, they must not each send the same refresh token. They wait for **one** shared refresh, then retry with the new access token.
+- A test proves it: five concurrent 401s produce exactly one refresh request. With the protection removed, the test fails, because three refresh requests get sent.
+
+**No infinite loops:**
+- A request is retried at most once (`skillsphere.retried`).
+- 401s from public endpoints (e.g. a wrong password at login) are never refreshed.
+- The refresh call itself bypasses the interceptor.
+
+### Authentication state and startup
+
+| State | Meaning | Screen (router) |
+|---|---|---|
+| `AuthLoading` | Checking the stored session | splash |
+| `Unauthenticated(signedOut)` | Never signed in / signed out | sign-in |
+| `Unauthenticated(sessionExpired)` | Server ended the session (refresh rejected, revoked, reused, password reset) | sign-in with "Your session has ended" |
+| `Unauthenticated(offline)` | Session stored but the server couldn't be reached; **tokens kept**, "Try again" re-checks | sign-in with retry |
+| `Authenticated(user)` | Session confirmed by the server | home |
+
+**At startup:**
+- **No refresh token** means signed out. Any leftover access token is cleared, since an access token alone is never trusted.
+- **Otherwise** `GET /auth/me` decides. An expired access token gets refreshed transparently along the way.
+
+### Route protection
+
+`authRedirect(authState, location)` is a pure function that GoRouter calls on every navigation and whenever the auth state changes:
+- **Loading** → splash.
+- **Signed out** → only public routes (currently `/sign-in`). Anything else goes to `/sign-in`.
+- **Signed in** → splash or sign-in go to `/home`.
+
+Phase 5 adds register, verify-email, forgot-password and reset-password to `Routes.public`.
+
+### Logging and errors
+
+- **Logging:** debug builds log one line per request (`→ GET /auth/me`, `← 200 GET /auth/me (42 ms)`, `✕ 401 POST /auth/login code=INVALID_CREDENTIALS`).
+  - **Never logged:** headers, bodies, query strings or emails.
+  - **Not at all** in release builds or tests.
+- **Errors:** every failure reaches the app as an `ApiException` with a `type`, a user-safe `message`, every validation message in `details`, and the backend `code`.
+
+### Platform settings
+
+| Setting | Where | Why |
+|---|---|---|
+| App id `com.adritabiswas.skillsphere`, label "SkillSphere" | Android `build.gradle.kts` / manifest, iOS `Info.plist` | |
+| `INTERNET` permission | `android/app/src/main/AndroidManifest.xml` | Flutter's template only grants it to debug builds |
+| Cleartext HTTP only to `10.0.2.2`, `localhost`, `127.0.0.1` | `android/app/src/debug/res/xml/network_security_config.xml` | Debug builds talk to the local backend. Release builds are HTTPS-only, and `AppConfig` rejects non-HTTPS URLs in release. |
+| Backups disabled | main manifest + `res/xml/data_extraction_rules.xml` | Token safety (see above) |
+| minSdk 24 (Android 7.0), targetSdk 36 | Flutter defaults | Required by flutter_secure_storage 11 |
 
 ## Local ports
 

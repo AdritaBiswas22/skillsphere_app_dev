@@ -11,7 +11,7 @@ Native Windows setup. **Docker and WSL are not required.**
 | Flutter / Dart | 3.50.1 / 3.14.0 | `E:\dev\flutter` |
 | Java JDK | 21.0.3 | `JAVA_HOME = C:\Program Files\Java\jdk-21`. Flutter builds Android with Android Studio's bundled JBR, which is expected. |
 | Android Studio | 2026.2.2 | `C:\Program Files\Android\Android Studio` |
-| Android SDK | Platforms 36 + 37, Build-Tools 36.0.0, NDK 28.2.13676358 (r28c), Emulator 37.3, Platform-Tools 37.0.3, Command-line Tools 23.0 | `E:\dev\Android\Sdk` |
+| Android SDK | Platforms 35 + 36 + 37, Build-Tools 36.0.0, NDK 28.2.13676358 (r28c), CMake 3.22.1, Emulator 37.3, Platform-Tools 37.0.3, Command-line Tools 23.0 | `E:\dev\Android\Sdk` |
 | PostgreSQL | 19.0 | `C:\Program Files\PostgreSQL\19`, Windows service `postgresql-x64-19`, port 5432 |
 | pgAdmin 4 | 9.19 | Optional GUI for the database |
 | Mailpit | 1.34.0 | `C:\dev\skillsphere\tools\mailpit\mailpit.exe` (portable, git-ignored). Local email inbox for development. See section 5. |
@@ -155,7 +155,44 @@ The e2e tests are safe to run against your development database:
 
 The NestJS 12 CLI adds `@nestjs/observe` (a hosted telemetry service), `@nestjs/mau` plus a `deploy` script (paid cloud hosting) and AI-agent instruction files. None are part of the SkillSphere stack, the first two send data to or deploy to third-party services, so they were not included. `prisma init` likewise installs AI-agent skill folders; it was run in a scratch folder and only its config template was used.
 
-## 6. Verification checklist
+## 6. Mobile app (apps/mobile)
+
+### Run it on the emulator
+
+```powershell
+cd C:\dev\skillsphere\apps\mobile
+flutter pub get
+flutter emulators --launch SkillSphere_Pixel_8
+flutter run --dart-define-from-file=env/dev.example.json
+```
+
+Start the backend (`npm run start:dev` in `apps/backend`) if you want the app to reach the API. With no stored session, the app shows the sign-in placeholder without contacting the server.
+
+### Configure the backend address
+
+The app reads `API_BASE_URL` at build time:
+
+| Where the app runs | `API_BASE_URL` |
+|---|---|
+| Android emulator (default) | `http://10.0.2.2:3000/api/v1`. `10.0.2.2` is the emulator's name for your PC. |
+| Real Android phone over USB | Run `adb reverse tcp:3000 tcp:3000`, then use `http://localhost:3000/api/v1` |
+| Production | An `https://` address. Release builds refuse plain HTTP. |
+
+To use your own value, copy `env/dev.example.json` to `env/dev.json` (git-ignored), edit it, and run `flutter run --dart-define-from-file=env/dev.json`. Debug builds only allow plain HTTP to `10.0.2.2`, `localhost` and `127.0.0.1` (`android/app/src/debug/res/xml/network_security_config.xml`). To use your PC's Wi-Fi IP instead, add it there.
+
+### Tests and checks
+
+```powershell
+flutter test            # 47 unit + widget tests; fake network and storage, no backend or emulator needed
+flutter analyze         # expect: No issues found!
+dart format lib test    # formatting
+```
+
+Notes for Flutter 3.47+:
+- **Material moved** into the official `material_ui` package. Import `package:material_ui/material_ui.dart`; `package:flutter/material.dart` is deprecated.
+- **Riverpod 3** exports rarely used types such as `Override` from `package:flutter_riverpod/misc.dart`.
+
+## 7. Verification checklist
 
 ```powershell
 git --version
@@ -166,7 +203,7 @@ psql --version             # psql (PostgreSQL) 19.0
 pg_isready -h localhost -p 5432
 ```
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -187,9 +224,13 @@ pg_isready -h localhost -p 5432
 | `429 RATE_LIMITED` while testing by hand | Wait for the window to pass (per email: 15 min) or raise `ACCOUNT_THROTTLE_LIMIT` / `AUTH_THROTTLE_LIMIT` in `.env` and restart. Counters also reset on restart. |
 | `REFRESH_TOKEN_REUSED` | An old refresh token was used again, so the session was ended for safety. Log in again. Clients must only use the newest refresh token and never refresh in parallel. |
 | Sending SDK-manager commands from scripts | `sdkmanager` still works but prints a deprecation warning. The modern equivalent is `android sdk list` / `android sdk install <pkg>/<version>`. |
-| Phone or emulator can't reach the backend | Use `10.0.2.2` on the emulator. On a real phone use the PC's LAN IP, or `adb reverse tcp:3000 tcp:3000`. Allow Node.js through Windows Firewall on private networks. |
+| Phone or emulator can't reach the backend | Use `10.0.2.2` on the emulator. On a real phone use `adb reverse tcp:3000 tcp:3000` with `localhost`, or the PC's LAN IP (add it to the debug `network_security_config.xml`). Allow Node.js through Windows Firewall on private networks. |
+| App: `Cleartext HTTP traffic … not permitted` | The host isn't in `android/app/src/debug/res/xml/network_security_config.xml`. Release builds must use HTTPS. |
+| App shows "Couldn't reach SkillSphere to restore your session" | The backend isn't running or the address is wrong. Start it and tap **Try again**. The stored session is kept. |
+| App says "Your session has ended" | The server rejected the refresh token (expired, logged out elsewhere, password reset or reuse detected). Sign in again. |
+| `'package:flutter/material.dart' is deprecated` | Flutter 3.47+: import `package:material_ui/material_ui.dart` instead. |
 
-## 8. Change log of machine configuration (2026-12-01)
+## 9. Change log of machine configuration (2026-12-01)
 
 - Upgraded Node.js 24.2.0 → 24.22.3 LTS (npm 11.3.0 → 11.19.1) with `winget upgrade --id OpenJS.NodeJS.24`, approved by the user.
 
@@ -203,3 +244,4 @@ pg_isready -h localhost -p 5432
 - Created the role `skillsphere` (LOGIN, CREATEDB) and the database `skillsphere_dev` (UTF-8, owned by `skillsphere`) with `scripts/setup-database.ps1`. `DATABASE_URL` is stored in the git-ignored `apps/backend/.env`.
 - Deleted the old Android SDK copy at `%LOCALAPPDATA%\Android\Sdk` after verification (approved by the user).
 - Phase 3: downloaded Mailpit v1.34.0 (portable, SHA-256 verified) into `C:\dev\skillsphere\tools\mailpit` (approved by the user). No installer, no admin rights, localhost only. A random `JWT_ACCESS_SECRET` was generated into `apps/backend/.env` (never displayed).
+- Phase 4: the first build of the SkillSphere app made Gradle auto-install Android SDK Platform 35 and CMake 3.22.1 into `E:\dev\Android\Sdk`, because plugins require them.
