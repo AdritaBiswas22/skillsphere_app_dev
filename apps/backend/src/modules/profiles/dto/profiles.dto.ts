@@ -36,13 +36,20 @@ const TIME_ZONE_SHAPE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/;
 export const MAX_LANGUAGES = 10;
 export const BIO_MAX_LENGTH = 1000;
 
-/** Returns the canonical IANA name ("europe/london" -> "Europe/London"), or null if unknown. */
+/**
+ * Returns the IANA name to store, or null if the zone is unknown.
+ * Only the capitalisation is corrected ("europe/london" -> "Europe/London").
+ * A valid name that the runtime maps to a legacy alias is kept as sent: Node's
+ * ICU resolves "Asia/Kolkata" to "Asia/Calcutta" and "Europe/Kyiv" to
+ * "Europe/Kiev", but students should see the name they chose.
+ */
 export function canonicalTimeZone(value: string): string | null {
   if (value.length > 64 || !TIME_ZONE_SHAPE.test(value)) return null;
   try {
-    return new Intl.DateTimeFormat('en-US', {
+    const resolved = new Intl.DateTimeFormat('en-US', {
       timeZone: value,
     }).resolvedOptions().timeZone;
+    return resolved.toLowerCase() === value.toLowerCase() ? resolved : value;
   } catch {
     return null;
   }

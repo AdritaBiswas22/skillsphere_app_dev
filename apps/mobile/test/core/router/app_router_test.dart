@@ -33,6 +33,12 @@ void main() {
           Routes.discoverSearch,
           Routes.discoverMatches,
           Routes.discoverSearchWith(query: 'py'),
+          Routes.learningRequests,
+          Routes.learningRequest('abc'),
+          Routes.requestToLearn('abc', skillId: 's'),
+          Routes.mySessions,
+          Routes.session('abc'),
+          Routes.rescheduleSession('abc'),
         ];
         for (final path in protected) {
           expect(redirect(signedOut, path), Routes.signIn, reason: path);

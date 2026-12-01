@@ -118,6 +118,9 @@ describe('canonicalTimeZone', () => {
   it('canonicalises known zones and rejects unknown ones', () => {
     expect(canonicalTimeZone('UTC')).toBe('UTC');
     expect(canonicalTimeZone('asia/dhaka')).toBe('Asia/Dhaka');
+    // Modern names are kept even though the runtime resolves them to legacy aliases.
+    expect(canonicalTimeZone('Asia/Kolkata')).toBe('Asia/Kolkata');
+    expect(canonicalTimeZone('Europe/Kyiv')).toBe('Europe/Kyiv');
     expect(canonicalTimeZone('Nowhere/City')).toBeNull();
     expect(canonicalTimeZone('x'.repeat(65))).toBeNull();
   });

@@ -14,6 +14,14 @@ import '../../features/discovery/presentation/discovery_home_screen.dart';
 import '../../features/discovery/presentation/matches_screen.dart';
 import '../../features/discovery/presentation/student_search_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
+import '../../features/learning_requests/data/learning_request_models.dart';
+import '../../features/learning_requests/presentation/request_details_screen.dart';
+import '../../features/learning_requests/presentation/request_to_learn_screen.dart';
+import '../../features/learning_requests/presentation/requests_screen.dart';
+import '../../features/sessions/data/session_models.dart';
+import '../../features/sessions/presentation/my_sessions_screen.dart';
+import '../../features/sessions/presentation/reschedule_screen.dart';
+import '../../features/sessions/presentation/session_details_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/my_profile_screen.dart';
 import '../../features/profile/presentation/public_profile_screen.dart';
@@ -62,6 +70,23 @@ abstract final class Routes {
     'categoryId': categoryId,
     'categoryName': categoryName,
   });
+
+  // Signed-in screens (Phase 8: learning requests and sessions).
+  static const learningRequests = '/requests';
+  static String learningRequestsWith({required String box}) =>
+      _withQuery(learningRequests, {'box': box});
+  static String learningRequest(String id) =>
+      '/requests/${Uri.encodeComponent(id)}';
+  static String requestToLearn(String userId, {String? skillId}) => _withQuery(
+    '/students/${Uri.encodeComponent(userId)}/request',
+    {'skillId': skillId},
+  );
+  static const mySessions = '/sessions';
+  static String mySessionsWith({required String view}) =>
+      _withQuery(mySessions, {'view': view});
+  static String session(String id) => '/sessions/${Uri.encodeComponent(id)}';
+  static String rescheduleSession(String id) =>
+      '/sessions/${Uri.encodeComponent(id)}/reschedule';
 
   /// [type] is `TEACH` or `LEARN` (pre-selects the tab).
   static String addSkillWith({String? type}) =>
@@ -280,6 +305,45 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/students/:userId',
         builder: (context, state) =>
             PublicProfileScreen(userId: state.pathParameters['userId']!),
+      ),
+      GoRoute(
+        path: '/students/:userId/request',
+        builder: (context, state) => RequestToLearnScreen(
+          userId: state.pathParameters['userId']!,
+          initialSkillId: query(state, 'skillId'),
+        ),
+      ),
+      GoRoute(
+        path: Routes.learningRequests,
+        builder: (context, state) => RequestsScreen(
+          initialBox: query(state, 'box') == RequestBox.sent.name
+              ? RequestBox.sent
+              : RequestBox.received,
+        ),
+      ),
+      GoRoute(
+        path: '/requests/:requestId',
+        builder: (context, state) =>
+            RequestDetailsScreen(requestId: state.pathParameters['requestId']!),
+      ),
+      GoRoute(
+        path: Routes.mySessions,
+        builder: (context, state) => MySessionsScreen(
+          initialView: SessionView.values.firstWhere(
+            (v) => v.apiValue == query(state, 'view'),
+            orElse: () => SessionView.upcoming,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/sessions/:sessionId',
+        builder: (context, state) =>
+            SessionDetailsScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
+      GoRoute(
+        path: '/sessions/:sessionId/reschedule',
+        builder: (context, state) =>
+            RescheduleScreen(sessionId: state.pathParameters['sessionId']!),
       ),
     ],
   );

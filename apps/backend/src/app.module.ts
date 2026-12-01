@@ -10,14 +10,17 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard.js';
 import { buildThrottlers } from './modules/auth/rate-limit.js';
 import { DiscoveryModule } from './modules/discovery/discovery.module.js';
+import { LearningRequestsModule } from './modules/learning-requests/learning-requests.module.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
+import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { SkillsModule } from './modules/skills/skills.module.js';
 import { UniversitiesModule } from './modules/universities/universities.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
  * The root module: infrastructure plus the feature modules (auth, profiles,
- * skills, universities, discovery). Sessions, chat, reviews ... come later.
+ * skills, universities, discovery, learning requests, sessions).
+ * Chat, notifications, reviews ... come later.
  */
 @Module({
   imports: [
@@ -45,6 +48,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     SkillsModule,
     UniversitiesModule,
     DiscoveryModule,
+    LearningRequestsModule,
+    SessionsModule,
   ],
   providers: [
     // Global guards run in this order: rate limiting first (cheap), then authentication.

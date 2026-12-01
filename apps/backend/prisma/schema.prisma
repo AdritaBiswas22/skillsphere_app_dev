@@ -7,9 +7,11 @@
 // Times: timestamptz with millisecond precision.
 
 generator client {
-  provider = "prisma-client"
+  provider        = "prisma-client"
   // Generated, type-safe database code. Git-ignored; rebuilt by `npm run prisma:generate`.
-  output   = "../src/generated/prisma"
+  output          = "../src/generated/prisma"
+  // Partial (filtered) unique indexes, used for "at most one PENDING learning request".
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -173,6 +175,16 @@ model User {
   oneTimeTokens OneTimeToken[]
   skills        UserSkill[]
 
+  // Learning requests and sessions (Phase 8). Restrict: booking history must
+  // never disappear silently (accounts are deactivated, not deleted).
+  sentLearningRequests     LearningRequest[] @relation("LearningRequestRequester")
+  receivedLearningRequests LearningRequest[] @relation("LearningRequestRecipient")
+  sessionsAsTeacher        LearningSession[] @relation("LearningSessionTeacher")
+  sessionsAsLearner        LearningSession[] @relation("LearningSessionLearner")
+  proposedReschedules      LearningSession[] @relation("LearningSessionProposer")
+  cancelledSessions        LearningSession[] @relation("LearningSessionCanceller")
+  completedSessions        LearningSession[] @relation("LearningSessionCompleter")
+
   @@index([universityId])
   @@index([status])
   @@map("users")
@@ -297,8 +309,10 @@ model Skill {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   /// Restrict: a category that still has skills cannot be deleted.
-  category   SkillCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  userSkills UserSkill[]
+  category         SkillCategory     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  userSkills       UserSkill[]
+  learningRequests LearningRequest[]
+  learningSessions LearningSession[]
 
   @@index([categoryId])
   @@map("skills")
@@ -306,7 +320,8 @@ model Skill {
 
 /// Join table: "this user TEACHES / LEARNS this skill at this level".
 /// Gives students many teachable and many learnable skills (many-to-many).
-/// Future learning sessions will reference a TEACH entry as the offer being booked.
+/// Learning requests reference the skill (not this row), so booking history
+/// survives when a student later removes a listing.
 model UserSkill {
   id          String           @id @default(uuid(7)) @db.Uuid
   userId      String           @map("user_id") @db.Uuid
@@ -327,4 +342,124 @@ model UserSkill {
   /// Discovery: "who TEACHES Python?"
   @@index([skillId, type])
   @@map("user_skills")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Learning requests and sessions (Phase 8)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Lifecycle of a request (only these transitions, enforced by the API):
+/// PENDING -> ACCEPTED (recipient; books the session) | REJECTED (recipient) | CANCELLED (requester).
+enum LearningRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+
+  @@map("learning_request_status")
+}
+
+/// SCHEDULED -> COMPLETED (either participant, after the end time) | CANCELLED (either participant).
+enum LearningSessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+
+  @@map("learning_session_status")
+}
+
+/// "Please teach me <skill>, at this time": sent by a learner to a student who teaches the skill.
+/// Accepting it creates the LearningSession in the same transaction.
+model LearningRequest {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  /// The learner who asks.
+  requesterId      String                @map("requester_id") @db.Uuid
+  /// The student who teaches the skill.
+  recipientId      String                @map("recipient_id") @db.Uuid
+  skillId          String                @map("skill_id") @db.Uuid
+  /// Optional introduction from the requester.
+  message          String?               @db.VarChar(500)
+  /// Proposed time, stored in UTC.
+  proposedStartsAt DateTime              @map("proposed_starts_at") @db.Timestamptz(3)
+  proposedEndsAt   DateTime              @map("proposed_ends_at") @db.Timestamptz(3)
+  /// IANA time zone the requester planned in (for display), e.g. "Europe/London".
+  timezone         String                @db.VarChar(64)
+  /// Where/how, e.g. "Online (Zoom)" or "Library, room 2".
+  location         String?               @db.VarChar(200)
+  status           LearningRequestStatus @default(PENDING)
+  /// Optional note from the recipient when rejecting.
+  responseMessage  String?               @map("response_message") @db.VarChar(300)
+  respondedAt      DateTime?             @map("responded_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  requester User             @relation("LearningRequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  recipient User             @relation("LearningRequestRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  skill     Skill            @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  session   LearningSession?
+
+  /// Target of the session's composite foreign key: lets the database guarantee
+  /// that a session's learner, teacher and skill are exactly its request's.
+  /// (Trivially unique because it contains the primary key.)
+  @@unique([id, requesterId, recipientId, skillId], map: "learning_requests_id_requester_recipient_skill_key")
+  /// At most ONE pending request per requester, recipient and skill (enforced by
+  /// the database, also under concurrency). Accepted/rejected/cancelled requests
+  /// are history and don't block a new request.
+  @@unique([requesterId, recipientId, skillId], where: raw("status = 'PENDING'"), map: "learning_requests_one_pending_per_skill_key")
+  /// "Requests I received" / "requests I sent", newest first, filterable by status.
+  @@index([recipientId, status, createdAt])
+  @@index([requesterId, status, createdAt])
+  @@map("learning_requests")
+}
+
+/// A booked session, created when a request is accepted (exactly one per request).
+/// A reschedule is a proposal stored on the row; the agreed time only changes
+/// when the other participant accepts it.
+model LearningSession {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  requestId          String                @unique @map("request_id") @db.Uuid
+  teacherId          String                @map("teacher_id") @db.Uuid
+  learnerId          String                @map("learner_id") @db.Uuid
+  skillId            String                @map("skill_id") @db.Uuid
+  /// Agreed time, stored in UTC.
+  startsAt           DateTime              @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime              @map("ends_at") @db.Timestamptz(3)
+  /// IANA time zone the time was agreed in (for display).
+  timezone           String                @db.VarChar(64)
+  location           String?               @db.VarChar(200)
+  status             LearningSessionStatus @default(SCHEDULED)
+  /// Open reschedule proposal (all set or all empty).
+  proposedStartsAt   DateTime?             @map("proposed_starts_at") @db.Timestamptz(3)
+  proposedEndsAt     DateTime?             @map("proposed_ends_at") @db.Timestamptz(3)
+  proposedTimezone   String?               @map("proposed_timezone") @db.VarChar(64)
+  proposedById       String?               @map("proposed_by_id") @db.Uuid
+  proposedAt         DateTime?             @map("proposed_at") @db.Timestamptz(3)
+  cancelledById      String?               @map("cancelled_by_id") @db.Uuid
+  cancelledAt        DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?               @map("cancellation_reason") @db.VarChar(300)
+  completedById      String?               @map("completed_by_id") @db.Uuid
+  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(3)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// Composite foreign key: (request_id, learner_id, teacher_id, skill_id) must
+  /// match (id, requester_id, recipient_id, skill_id) of an existing request, so a
+  /// session can never name different people or a different skill than its request.
+  request     LearningRequest @relation(fields: [requestId, learnerId, teacherId, skillId], references: [id, requesterId, recipientId, skillId], onDelete: Restrict, onUpdate: Restrict, map: "learning_sessions_request_fkey")
+  teacher     User            @relation("LearningSessionTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  learner     User            @relation("LearningSessionLearner", fields: [learnerId], references: [id], onDelete: Restrict)
+  skill       Skill           @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  proposedBy  User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  cancelledBy User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  completedBy User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+
+  /// Required by Prisma for the one-to-one composite relation above. Logically
+  /// implied by the unique request_id (kept for clarity).
+  @@unique([requestId, learnerId, teacherId, skillId], map: "learning_sessions_request_participants_skill_key")
+  /// "My sessions" by time, and the overlap check for each participant.
+  @@index([teacherId, startsAt])
+  @@index([learnerId, startsAt])
+  @@index([status, startsAt])
+  @@map("learning_sessions")
 }

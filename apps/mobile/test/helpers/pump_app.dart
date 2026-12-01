@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skillsphere/app.dart';
@@ -21,6 +22,7 @@ Future<void> pumpApp(
   required InMemoryTokenStorage storage,
   required FakeHttpAdapter adapter,
   String? goTo,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.625;
@@ -28,7 +30,10 @@ Future<void> pumpApp(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: fakeOverrides(storage: storage, adapter: adapter),
+      overrides: [
+        ...fakeOverrides(storage: storage, adapter: adapter),
+        ...overrides,
+      ],
       child: const SkillSphereApp(),
     ),
   );

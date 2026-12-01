@@ -134,7 +134,35 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
 - Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
 
-## Phase 7 – Skill discovery and student matching 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+## Phase 8 – Learning sessions and booking 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+
+- [x] 8.1 Inspected the repository at `c505b03`. The booking lifecycle and schema were proposed first; decisions approved by the user:
+  - a request proposes the time, and accepting books the session;
+  - per-student advisory locks prevent double-booking;
+  - either participant can complete after the end time;
+  - hidden students may send requests.
+- [x] 8.2 Migration `20261201140239_add_learning_requests_and_sessions`. It was reviewed twice; the review added stronger CHECKs, a composite FK, a partial unique index and a database overlap trigger. It was applied with approval: additive, existing rows unchanged, no drift.
+- [x] 8.3 Backend:
+  - `learning-requests` module: send, received/sent lists, details, accept (books the session atomically), reject, cancel;
+  - `sessions` module: list, details, reschedule propose / accept / decline / withdraw, cancel, complete;
+  - Swagger docs; conditional-update state transitions; locked transactions; trigger errors mapped to `409`.
+- [x] 8.4 Bug found and fixed: Node's ICU turns some valid IANA zones into legacy aliases (`Asia/Kolkata` → `Asia/Calcutta`). `canonicalTimeZone()` now keeps valid names as sent. This also affects Phase 6 profiles.
+- [x] 8.5 Mobile:
+  - Request to learn (from public profiles), Learning requests (received/sent, filters, accept/decline/cancel), Request details;
+  - My sessions (upcoming/completed/cancelled), Session details, Propose a new time;
+  - cancel and complete confirmations; Home summaries and links.
+- [x] 8.6 Mobile bugs found by tests and fixed:
+  - the request form sent "UTC" unless the profile had been opened before (it now loads the profile time zone on demand);
+  - the reason dialog disposed its text field while still closing (a crash).
+- [x] 8.7 Backend tests:
+  - unit tests for the time rules, error mapping, permission flags, both services (every rule and refusal path), DTOs and controllers;
+  - an e2e suite covering the full workflow, auth on every endpoint, privacy, duplicates (including simultaneous), conflicts (requester, recipient, simultaneous accepts and bookings, the trigger outside the API), expired requests, rescheduling, cancellation, completion and validation;
+  - all earlier suites still pass.
+- [x] 8.8 Mobile tests: models, repository, rules, providers/refresh, every screen (form validation, confirmations, accept/decline/cancel, filters, empty/error states, proposals, reschedule, cancel, complete, home summaries) and route protection. The two Phase 5 login tests now pick out the login request, because Home also loads its summary.
+- [x] 8.9 Real integration test `integration_test/booking_flow_test.dart` with two fresh fictional accounts on the emulator.
+- Note: each booking integration-test run creates two fictional accounts `mobile.it.book.*@student.northbridge.example`.
+
+## Phase 7 – Skill discovery and student matching ✅ (verified and committed 2026-12-01 as `c505b03`)
 
 - [x] 7.1 Inspected the repository (clean at `bb5ef9f`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
 - [x] 7.2 Decisions approved by the user before implementation:
@@ -190,8 +218,8 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Phase 4 – Flutter foundation (see above)
 - [x] Phase 5 – Mobile authentication (see above)
 - [x] Phase 6 – Student profiles and skills (see above)
-- [x] Phase 7 – Skill discovery and student matching (see above; awaiting review before commit)
-- [ ] Phase 8 – Learning sessions
+- [x] Phase 7 – Skill discovery and student matching (see above)
+- [x] Phase 8 – Learning sessions and booking (see above; awaiting review before commit)
 - [ ] Phase 9 – Chat
 - [ ] Phase 10 – Notifications, Redis, BullMQ
 - [ ] Phase 11 – Reviews and learning credits

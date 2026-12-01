@@ -19,6 +19,19 @@ abstract final class ApiPaths {
   static const discoveryMatches = '/discovery/matches';
   static const universities = '/universities';
 
+  // Learning requests and sessions (all require sign-in)
+  static const learningRequests = '/learning-requests';
+  static const receivedRequests = '/learning-requests/received';
+  static const sentRequests = '/learning-requests/sent';
+  static String learningRequest(String id) =>
+      '/learning-requests/${Uri.encodeComponent(id)}';
+  static String learningRequestAction(String id, String action) =>
+      '/learning-requests/${Uri.encodeComponent(id)}/$action';
+  static const sessions = '/sessions';
+  static String session(String id) => '/sessions/${Uri.encodeComponent(id)}';
+  static String sessionAction(String id, String action) =>
+      '/sessions/${Uri.encodeComponent(id)}/$action';
+
   // Auth
   static const register = '/auth/register';
   static const verifyEmail = '/auth/verify-email';

@@ -72,6 +72,8 @@ apps/backend/
 │   │   ├── profiles/          Phase 6: own profile (view/edit) + public profiles
 │   │   ├── skills/            Phase 6: skill catalogue (read-only) + own TEACH/LEARN listings
 │   │   ├── discovery/         Phase 7: student search + ranked matching (matching.ts explains the scoring)
+│   │   ├── learning-requests/ Phase 8: send / list / accept (books the session) / reject / cancel
+│   │   ├── sessions/          Phase 8: sessions, reschedule proposals, cancel, complete; shared booking rules
 │   │   └── users/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
 │   └── generated/prisma/      Generated Prisma client (git-ignored)
 ├── test/
@@ -80,7 +82,8 @@ apps/backend/
 │   ├── auth.e2e-spec.ts       Authentication flows (isolated test university, cleaned up)
 │   ├── auth-rate-limit.e2e-spec.ts  Rate limiting
 │   ├── profiles-skills.e2e-spec.ts  Profiles + skills (isolated university, students, category, skills; cleaned up)
-│   └── discovery.e2e-spec.ts  Discovery + matching (isolated universities, category, skills, 15 students; cleaned up)
+│   ├── discovery.e2e-spec.ts  Discovery + matching (isolated universities, category, skills, 15 students; cleaned up)
+│   └── bookings.e2e-spec.ts   Requests + sessions incl. concurrency and the overlap trigger (isolated data; cleaned up)
 ├── .env / .env.example        Secrets (ignored) / safe template (committed)
 └── package.json
 ```
@@ -224,6 +227,7 @@ CHECK constraints are hand-written in the migration SQL files, because Prisma's 
 |---|---|
 | `20261130205243_init_core_schema` | Phase 2: the 8 core tables, enums, keys, indexes and 6 CHECK constraints |
 | `20261201053918_add_auth_tokens_and_full_name` | Phase 3: `one_time_tokens`, `refresh_tokens.revoked_reason`, `profiles.full_name` (filled from first + last name for existing rows; first/last became optional) and 3 CHECK constraints. Nothing deleted. |
+| `20261201140239_add_learning_requests_and_sessions` | Phase 8 (reviewed and approved before applying): `learning_requests`, `learning_sessions` and their two status enums. Also a composite FK tying each session to its request's people and skill, a partial unique index (one pending request per requester/recipient/skill), 8 CHECK constraints, and the overlap guard: the `learning_sessions_lock_participants()` function plus the `learning_sessions_no_overlap` trigger. Purely additive; existing rows untouched. |
 
 ### Conventions
 
@@ -247,7 +251,7 @@ The matching rules live in `src/modules/universities/email-domain.ts` and have u
 
 | Phase | Planned tables | How they attach |
 |---|---|---|
-| 8 – Sessions | `learning_sessions` | → mentor's TEACH `user_skills` row (the offer being booked) and → learner `users`. Times in `timestamptz`; `profiles.timezone` for display. |
+| 8 – Sessions | ✅ created: `learning_requests`, `learning_sessions` | See "Learning requests and sessions (Phase 8)". They reference the **skill** rather than the listing row, so history survives when a listing is removed. |
 | 9 – Chat | `conversations`, `conversation_participants`, `messages` | → `users` |
 | 11 – Reviews | `reviews` | → a completed `learning_sessions` row, reviewer and reviewee `users` |
 | 11 – Credits | `credit_transactions` (append-only ledger) | → `users` and `learning_sessions`. Balance = sum of entries, so there's no balance column that could drift. |
@@ -405,6 +409,9 @@ apps/mobile/lib/
 │   │   ├── domain/auth_validators.dart  Form rules mirroring the backend (Phase 5)
 │   │   └── presentation/          Login, register, verify-email, forgot/reset-password screens (Phase 5)
 │   ├── home/presentation/home_screen.dart  Home: greeting + links to profile and skills
+│   ├── learning_requests/         Phase 8: booking providers + BookingActions, models, repository (requests AND
+│   │                              sessions API), request-to-learn / requests list / request details screens
+│   ├── sessions/                  Phase 8: session models, my sessions / details / reschedule screens, booking widgets
 │   ├── discovery/                 Phase 7: application (paged search + matches controllers), data (models,
 │   │                              repository), presentation (discover home, search, matches, cards, filters)
 │   ├── profile/                   Phase 6: application (providers, ProfileActions), data (models, repository),
@@ -700,6 +707,81 @@ Cards open the existing **public profile** (`/students/:userId`), and Back retur
 - **Universities:** `universitiesProvider` feeds the filter.
 
 All of it goes through the shared API client (token refresh and session expiry work as before), with no automatic retries.
+
+## Learning requests and sessions (Phase 8)
+
+### The workflow (approved)
+
+1. A student opens another student's public profile and sends a **learning request**. It names one skill the other student teaches, a proposed start, duration and time zone, and an optional place and message.
+2. The recipient sees it under **Received** and **accepts** or **declines** it. The requester can **cancel** it while it is pending.
+3. **Accepting books the session**: the request becomes ACCEPTED and the session is created in one database transaction. There is no separate "schedule" step and no `POST /sessions`.
+4. Both participants see the same session.
+5. Either participant can:
+   - **propose a new time**: the booking keeps its current time until the other person accepts; they can also decline, or the proposer can withdraw;
+   - **cancel** it (affects both);
+   - **mark it completed** after its end time.
+
+```
+Request:  PENDING ──accept (recipient, books session)──▶ ACCEPTED
+                  ──reject (recipient)─────────────────▶ REJECTED
+                  ──cancel (requester)─────────────────▶ CANCELLED      (all final)
+Session:  SCHEDULED ──complete (either, after end)──▶ COMPLETED
+                    ──cancel (either)──────────────▶ CANCELLED          (both final)
+          SCHEDULED + proposal ──accept (other)──▶ SCHEDULED at the new time
+                               ──decline (other) / withdraw (proposer)──▶ proposal removed
+```
+
+Every transition is a **conditional update** (`… WHERE id = ? AND status = 'PENDING' AND recipient_id = me`). The client can never set a status, and two concurrent actions can't both win: the second matches 0 rows. The API then re-reads the row and explains why:
+- `404` if it isn't yours;
+- `403` if you're the wrong participant;
+- `409` if it's no longer in the right state.
+
+### Database (migration `20261201140239`)
+
+- **`learning_requests`:** requester, recipient, skill, message, proposed start/end (UTC), time zone, location, status, rejection note, and responded/cancelled timestamps.
+- **`learning_sessions`:** request, teacher, learner, skill, start/end (UTC), time zone, location and status, plus an optional reschedule proposal (time, zone, by whom, when) and cancelled / completed metadata.
+- **Integrity enforced by PostgreSQL:**
+  - one session per request (unique `request_id`);
+  - a composite FK that makes the session's (learner, teacher, skill) equal to its request's (requester, recipient, skill);
+  - a partial unique index: one PENDING request per requester, recipient and skill;
+  - CHECKs: not yourself; 15 min – 4 h; status ⇔ timestamps; proposal all-or-nothing; cancellation and completion metadata all-or-none (`num_nonnulls`) and made by a participant.
+- **Deletes:** all foreign keys are `ON DELETE RESTRICT`, because booking history must never disappear silently.
+
+### Scheduling, conflicts and time zones
+
+- **Time input:** the client sends `startsAt` as ISO 8601 **with an offset** plus `durationMinutes` (15–240 in steps of 15). The server stores the instant in UTC (`timestamptz`).
+- **Time rules:** the start must be a whole minute, at least 1 minute in the future, and at most 365 days ahead.
+- **Time zone:** the IANA name the time was planned in is stored for display. Valid names are kept as sent; Node would otherwise rewrite `Asia/Kolkata` to `Asia/Calcutta`.
+- **No double-booking**, in any role and even when two people click at the same moment:
+  1. Accepting a request or a reschedule takes per-student advisory locks through the SQL function `learning_sessions_lock_participants(a, b)` (both students, lowest UUID first), checks for overlapping SCHEDULED sessions, then writes, all inside one transaction.
+  2. A second transaction touching the same student waits for the lock, then sees the first one's committed session and is refused with `409 SESSION_CONFLICT`.
+  3. The trigger `learning_sessions_no_overlap` repeats the check inside PostgreSQL on every insert or time/status change, so even writes outside the API can't double-book. Its `23P01` error is also mapped to `409`.
+  4. The e2e suite runs genuinely simultaneous accepts and bookings to prove exactly one wins.
+- **Calendar privacy:** a new request checks only the **requester's** calendar. The recipient's busy times are checked when they accept, so they are never revealed to strangers.
+- **On the phone:** times are picked and shown in the phone's local time (with a note saying so). The request carries the student's profile time zone as the "planned in" zone.
+
+### Privacy and authorization
+
+- **Identity:** the user id always comes from the access token; bodies never carry participant ids or statuses (unknown fields → 400).
+- **Recipients:** must pass the shared visibility rule (student, active, verified, not hidden). Unknown, hidden and ineligible recipients get the same `404 RECIPIENT_NOT_AVAILABLE`.
+- **Hidden requesters:** they may still send requests (an approved decision), and the recipient then sees their public card. They stay excluded from discovery and matching.
+- **Public cards only:** responses show the other participant's display name, headline, avatar and university, never email, legal names or account fields.
+
+### Mobile
+
+| Route | Screen |
+|---|---|
+| `/students/:userId/request` | **Request to learn** (from the public profile's button): skill chips from the student's teaching listings, date and time pickers, duration, place, message, a confirmation summary, then send. |
+| `/requests?box=received\|sent` | **Learning requests**: two tabs, status filters, paging, inline Accept / Decline (received) and Cancel (sent), with confirmations. |
+| `/requests/:id` | **Request details**: only the actions you may take; "View the session" once accepted; an expired-request explanation. |
+| `/sessions?view=upcoming\|completed\|cancelled` | **My sessions**: three tabs, role-aware tiles, "Ended – mark completed" and "New time proposed" badges. |
+| `/sessions/:id` | **Session details**: participant (opens their profile), time, duration, agreed zone, place, the proposal banner with Accept / Keep current time / Withdraw, Propose new time, Cancel (reason; explains it affects both), Mark completed. |
+| `/sessions/:id/reschedule` | **Propose a new time**: current booking, pickers, confirmation ("stays at its current time until they accept"). |
+
+- **Home:** shows the next session and the number of new received requests, plus links to My sessions and Learning requests.
+- **State:** `BookingActions` performs each action and then invalidates every request and session list, detail and home summary provider. Paged lists reuse Phase 7's `PagedListController`.
+- **Session expiry:** handled by the existing API client.
+- **Other participant's view:** they see changes when their screens load or are pulled to refresh; push notifications come in Phase 10.
 
 ## Local ports
 

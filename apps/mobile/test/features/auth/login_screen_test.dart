@@ -56,9 +56,10 @@ void main() {
     expect(find.text('Welcome, Maya F.!'), findsOneWidget);
     expect(storage.accessToken, accessToken1);
     expect(storage.refreshToken, refreshToken1);
-    final body = api.requests.single.data as Map;
-    expect(body['email'], _email); // normalised before sending
-    expect(api.requests.single.authorization, isNull); // login is public
+    // Home also loads its booking summary, so pick out the login request.
+    final login = api.requests.singleWhere((r) => r.path == ApiPaths.login);
+    expect((login.data as Map)['email'], _email); // normalised before sending
+    expect(login.authorization, isNull); // login is public
   });
 
   testWidgets('ignores a second tap while signing in (no duplicate request)', (
@@ -109,7 +110,8 @@ void main() {
       await tapOn(tester, find.byKey(const Key('login.submit')));
       await settle(tester);
 
-      expect(api.requests.map((r) => (r.data as Map)['password']).toList(), [
+      final logins = api.requests.where((r) => r.path == ApiPaths.login);
+      expect(logins.map((r) => (r.data as Map)['password']).toList(), [
         'old-password-123',
         _password,
       ]);

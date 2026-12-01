@@ -86,6 +86,16 @@ class _PublicProfileBody extends StatelessWidget {
                 style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
+              if (!isMe && profile.skills.teaching.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                FilledButton.icon(
+                  key: const Key('publicProfile.requestToLearn'),
+                  onPressed: () =>
+                      context.push(Routes.requestToLearn(profile.userId)),
+                  icon: const Icon(Icons.school_outlined),
+                  label: const Text('Request to learn'),
+                ),
+              ],
               const SectionHeader('About'),
               ProfileAbout(profile: profile),
               SectionHeader(_title(SkillType.teach)),

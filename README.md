@@ -115,6 +115,33 @@ All endpoints need `Authorization: Bearer <access token>`. Results never include
 - The app shows the reasons ("Teaches Python (Advanced), which you want to learn"), never the number.
 - The score orders the list; it is not a probability or a promise of compatibility.
 
+## Learning requests and sessions API
+
+All endpoints need sign-in and act as the signed-in student; participant ids are never taken from the request body. Other students' requests and sessions answer `404`, the same as a missing id.
+
+| Method & path | What it does |
+|---|---|
+| `POST /api/v1/learning-requests` | Ask a student to teach you one of **their** skills: `{ recipientId, skillId, startsAt (ISO 8601 with offset), durationMinutes (15–240, steps of 15), timezone (IANA), location?, message? }`. The time is stored in UTC. |
+| `GET /api/v1/learning-requests/received` / `sent` | Your requests (newest first, `?status=` filter, pages) |
+| `GET /api/v1/learning-requests/:id` | One request, with the actions you may take (`canAccept`, `canReject`, `canCancel`) |
+| `PATCH /api/v1/learning-requests/:id/accept` | Recipient only. **Books the session** in the same transaction, after a conflict check for both students. |
+| `PATCH /api/v1/learning-requests/:id/reject` | Recipient only, optional `reason` |
+| `PATCH /api/v1/learning-requests/:id/cancel` | Requester only, while pending |
+| `GET /api/v1/sessions?view=upcoming\|completed\|cancelled\|all` | Your sessions |
+| `GET /api/v1/sessions/:id` | One session, with your role and allowed actions |
+| `PATCH /api/v1/sessions/:id/reschedule` | Propose a new time. The booking keeps its time until the other person accepts. |
+| `PATCH /api/v1/sessions/:id/reschedule/accept` · `/decline` · `/withdraw` | Answer the other person's proposal, or withdraw your own |
+| `PATCH /api/v1/sessions/:id/cancel` | Either participant, optional `reason` (affects both) |
+| `PATCH /api/v1/sessions/:id/complete` | Either participant, after the end time |
+
+**Rules:**
+- **Requests:** pending → accepted / rejected / cancelled, and nothing else.
+- **Sessions:** scheduled → completed / cancelled.
+- **Limits:** one pending request per student, recipient and skill (database-enforced), and at most 20 pending sent requests.
+- **No double-booking:** a student can never have two overlapping scheduled sessions, in any role. This is checked in a locked transaction *and* by a database trigger; a conflict answers `409 SESSION_CONFLICT`.
+- **Visibility:** the recipient must be a visible, active, verified student. Hidden students may still send requests, and the recipient then sees their public card.
+- **More detail:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#learning-requests-and-sessions-phase-8).
+
 ### Demo data
 
 `npm run db:seed` creates fictional data only. Every domain uses the reserved `.example` top-level domain, so it can never reach a real person or university.
@@ -155,6 +182,13 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
 - **Phase 4:** networking, secure token storage, safe token refresh, auth state and route protection.
 - **Phase 5:** the complete sign-in experience. It covers login, registration, email verification (link or code), forgot and reset password, and sign-out, all against the real backend.
 - **Phase 6:** student profiles and skills. Students can view and edit their profile and preview how others see it. They can manage the skills they teach and want to learn: search the catalogue, filter by category, set a level, add, edit or remove. Categories and skills always come from the backend.
+- **Phase 8:** learning requests and sessions:
+  - "Request to learn" from a public profile: pick one of their skills, a date, time, duration, place and message, confirm, send;
+  - received and sent request lists with accept, decline and cancel;
+  - My sessions (upcoming, completed, cancelled) and session details;
+  - rescheduling by proposal and confirmation;
+  - cancellation and completion;
+  - Home shows the next session and new requests.
 - **Phase 7:** discovery. Students get suggestions with plain-language reasons (including two-way skill exchanges) and can search students by name or skill (debounced). They can filter by skill, teach/learn, category, minimum level and university, sort, load more, and open public profiles.
 
 ```powershell
@@ -171,6 +205,7 @@ flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:
 | `flutter test integration_test/auth_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end auth flow on the emulator. Needs the backend and Mailpit running. Creates one fictional test account per run. |
 | `flutter test integration_test/profile_skills_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end profile and skills flow on the emulator (same prerequisites). Creates one fictional test account per run and changes only that account. |
 | `flutter test integration_test/discovery_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end discovery and matching flow on the emulator (same prerequisites). Creates one fictional test account per run; other students are only read. |
+| `flutter test integration_test/booking_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end booking flow with two fresh fictional accounts: request, accept, overlap refusal, reschedule, cancel, complete. Takes about 20 minutes, because it waits for a short session to end before marking it completed. |
 | `flutter analyze` | Static analysis |
 | `dart format lib test` | Format code |
 | `flutter build apk --debug --dart-define-from-file=env/dev.json` | Debug APK |
