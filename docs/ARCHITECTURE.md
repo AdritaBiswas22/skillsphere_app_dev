@@ -71,6 +71,7 @@ apps/backend/
 │   │   ├── universities/      Email-domain rules + UniversitiesService
 │   │   ├── profiles/          Phase 6: own profile (view/edit) + public profiles
 │   │   ├── skills/            Phase 6: skill catalogue (read-only) + own TEACH/LEARN listings
+│   │   ├── discovery/         Phase 7: student search + ranked matching (matching.ts explains the scoring)
 │   │   └── users/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
 │   └── generated/prisma/      Generated Prisma client (git-ignored)
 ├── test/
@@ -78,7 +79,8 @@ apps/backend/
 │   ├── database.e2e-spec.ts   Schema relationships and constraints (always rolled back)
 │   ├── auth.e2e-spec.ts       Authentication flows (isolated test university, cleaned up)
 │   ├── auth-rate-limit.e2e-spec.ts  Rate limiting
-│   └── profiles-skills.e2e-spec.ts  Profiles + skills (isolated university, students, category, skills; cleaned up)
+│   ├── profiles-skills.e2e-spec.ts  Profiles + skills (isolated university, students, category, skills; cleaned up)
+│   └── discovery.e2e-spec.ts  Discovery + matching (isolated universities, category, skills, 15 students; cleaned up)
 ├── .env / .env.example        Secrets (ignored) / safe template (committed)
 └── package.json
 ```
@@ -403,6 +405,8 @@ apps/mobile/lib/
 │   │   ├── domain/auth_validators.dart  Form rules mirroring the backend (Phase 5)
 │   │   └── presentation/          Login, register, verify-email, forgot/reset-password screens (Phase 5)
 │   ├── home/presentation/home_screen.dart  Home: greeting + links to profile and skills
+│   ├── discovery/                 Phase 7: application (paged search + matches controllers), data (models,
+│   │                              repository), presentation (discover home, search, matches, cards, filters)
 │   ├── profile/                   Phase 6: application (providers, ProfileActions), data (models, repository),
 │   │                              domain (form rules), presentation (my / edit / public profile)
 │   └── skills/                    Phase 6: application (providers, SkillActions, search controller), data,
@@ -631,6 +635,71 @@ Add skill ──────▶ SkillSearchController (debounce 350 ms, ignores 
 - After a change, `ProfileActions` and `SkillActions` invalidate every provider that shows the data, so My profile, My skills and previews refresh. Changing the display or full name also re-reads `/auth/me` (`AuthController.refreshUser`), so the home greeting updates.
 - The router re-runs its redirect only when the **kind** of auth state changes, not when the same user's details are refreshed. Re-running it on a details refresh would undo a screen that had just closed.
 - Ended sessions: if a token refresh is rejected while a profile or skills screen is open, the API client reports it and the router returns to sign-in with "Your session has ended".
+
+## Skill discovery and student matching (Phase 7)
+
+No database change: the queries use the existing tables and indexes (`user_skills (skill_id, type)`, `users (university_id)`, `users (status)`).
+
+### One visibility rule, everywhere
+
+`modules/profiles/visibility.ts` defines who other students may see: **role STUDENT, status ACTIVE, email verified, profile not hidden**. It exists in three forms that must agree:
+- a Prisma `where` (discovery search);
+- a SQL fragment (matching);
+- a function for an already-loaded row (public profiles).
+
+**Who it excludes:**
+- Admins, unverified, suspended, deactivated and hidden accounts never appear in results.
+- Opening such an account's profile directly gives the same `404 PROFILE_NOT_FOUND` as an unknown id, so nobody can probe which accounts exist.
+- The viewer is always excluded from their own results.
+
+**Hidden students** (an approved decision) can still use discovery for themselves. They stay invisible to others.
+
+### Search (`GET /discovery/students`)
+
+- **Query:** one Prisma query with `count` + `findMany` in a transaction, paginated in the database.
+- **Text search:** case-insensitive `contains`, with `%` and `_` escaped. It matches display name, headline, field of study, or the name of an offered skill the student lists. Legal names and emails are never searched.
+- **Filters:** skill, category, type and minimum level go into **one** `skills: { some: … }` condition, so they describe the same listing. University is a separate condition.
+- **Cards:** only public columns are selected (`student-card.mapper.ts`), so private columns can't leak. Listings of inactive skills or categories are hidden.
+
+### Matching (`GET /discovery/matches`)
+
+Approved scoring (`modules/discovery/matching.ts`):
+
+| Factor | Points |
+|---|---|
+| Candidate teaches a skill the viewer wants to learn | +10 each |
+| Candidate wants to learn a skill the viewer teaches (reciprocal) | +6 each |
+| Both directions present (skill exchange) | +3 once |
+| Level fit per exact match: teacher's level − learner's level (Beginner 1 … Expert 4), clamped to 0–3 | +0 to +3 |
+| Candidate teaches a *different* skill in a category where the viewer wants to learn | +2 per category, max 2 |
+| Same university | +1 |
+
+- **Who counts:** a candidate is a match only with at least one exact skill or related category; the university alone never counts.
+- **Tie-breaking:** score, then exact "teaches what you want" count, then `lower(display_name)`, then id. The order is fully deterministic.
+- **How it runs:**
+  1. One parameterised SQL statement with CTEs computes every candidate's score, orders it and applies `LIMIT`/`OFFSET`. A second statement counts the total. The viewer id and paging are bound parameters; the only inlined pieces are the scoring constants.
+  2. The page's students are then loaded with the public card select. Visibility is checked again, in case someone hid their profile in between.
+  3. `explainMatch()` recomputes the points in TypeScript to build the reasons. The e2e tests check that its score equals the SQL score for every result.
+- **Directions:** `ALL`; `CAN_TEACH_ME` (exact teach matches or related categories); `WANT_TO_LEARN_FROM_ME` (reciprocal only).
+- **Presentation:** reasons are structured (`CAN_TEACH_YOU`, `WANTS_TO_LEARN_FROM_YOU`, `RELATED_CATEGORY`, `SAME_UNIVERSITY`) and the app turns them into sentences. The score is returned for transparency but never shown. Every suggestion screen says suggestions are a starting point, not a guarantee.
+
+### Mobile: discovery feature
+
+| Route | Screen |
+|---|---|
+| `/discover` | **Discover home**: search box, top 3 suggestions (compact, 2 reasons each), "Browse all students", category chips from the backend, disclaimer. Empty state explains how to get suggestions and links to My skills. |
+| `/discover/search?q=&categoryId=&categoryName=` | **Find students**: debounced search (400 ms), filters sheet (skill picker reusing the catalogue search, teach/learn, category, minimum level, university), removable filter chips, "Clear filters", sort menu, cards with distinct **Teaches** / **Wants to learn** rows, "Show more" and load-on-scroll, empty/error states. |
+| `/discover/matches` | **Suggested for you**: tabs All / Can teach you / Want to learn from you, full reasons, "Skill exchange possible" badge, paging, per-tab empty explanations. |
+
+Cards open the existing **public profile** (`/students/:userId`), and Back returns to the list.
+
+**State:**
+- **Paging:** `PagedListController` is shared by search and matches. It allows one first-page load at a time (responses from older searches are ignored) and at most one "load more" in flight.
+- **Search:** `studentSearchProvider` (keyed by the starting filters) holds the current `DiscoveryFilters`. Text changes are debounced; other filter changes reload at once.
+- **Matches:** `matchesProvider` (keyed by direction). `SkillActions` invalidates it whenever the student's own listings change, so suggestions refresh.
+- **Universities:** `universitiesProvider` feeds the filter.
+
+All of it goes through the shared API client (token refresh and session expiry work as before), with no automatic retries.
 
 ## Local ports
 

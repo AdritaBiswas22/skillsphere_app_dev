@@ -13,9 +13,25 @@ export interface UniversityMatch {
   domain: string;
 }
 
+export interface UniversityListItem {
+  id: string;
+  name: string;
+  shortName: string | null;
+  country: string;
+}
+
 @Injectable()
 export class UniversitiesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Active universities by name (public facts only), e.g. for the discovery filter. */
+  listActive(): Promise<UniversityListItem[]> {
+    return this.prisma.university.findMany({
+      where: { isActive: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, shortName: true, country: true },
+    });
+  }
 
   /**
    * Finds the participating university that owns an email address's domain.

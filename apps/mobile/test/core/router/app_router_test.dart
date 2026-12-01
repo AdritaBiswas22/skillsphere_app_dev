@@ -29,6 +29,10 @@ void main() {
           Routes.addSkill,
           Routes.editSkill('abc'),
           Routes.student('abc'),
+          Routes.discover,
+          Routes.discoverSearch,
+          Routes.discoverMatches,
+          Routes.discoverSearchWith(query: 'py'),
         ];
         for (final path in protected) {
           expect(redirect(signedOut, path), Routes.signIn, reason: path);
@@ -38,6 +42,13 @@ void main() {
         final waiting = redirect(loading, Routes.mySkills)!;
         expect(redirect(signedIn, waiting), Routes.mySkills);
         expect(Routes.addSkillWith(type: 'LEARN'), '/skills/add?type=LEARN');
+        expect(
+          Routes.discoverSearchWith(
+            categoryId: 'c1',
+            categoryName: 'Music & Arts',
+          ),
+          '/discover/search?categoryId=c1&categoryName=Music+%26+Arts',
+        );
       },
     );
 

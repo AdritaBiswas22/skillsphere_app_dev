@@ -89,6 +89,32 @@ All endpoints need `Authorization: Bearer <access token>`. Students can only cha
 
 Someone else's listing id gets `404 LISTING_NOT_FOUND`, exactly like a missing one. Malformed ids get `400 INVALID_ID`. Students can't create, change or delete catalogue skills or categories.
 
+## Discovery and matching API
+
+All endpoints need `Authorization: Bearer <access token>`. Results never include you, and only show students who are **active, verified, students (not admins) and visible**. The same rule protects `GET /api/v1/profiles/:userId`, which is what the app opens for a full profile.
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/v1/discovery/students` | Browse and search. `q` matches display name, headline, field of study or a listed skill's name (never legal names or emails). Filters: `skillId`, `categoryId`, `type` (`TEACH`/`LEARN`), `minLevel`, `universityId`. `sort` is `name` or `newest`. `page` and `pageSize` (1–50). Skill, category, type and level all apply to the **same** listing. |
+| `GET /api/v1/discovery/matches?direction=ALL\|CAN_TEACH_ME\|WANT_TO_LEARN_FROM_ME` | Suggested students, ranked by transparent relevance points, each with its reasons (see below). Paged, plus `basis` (how many skills you listed). |
+| `GET /api/v1/universities` | Active universities (id, name, short name, country) for the filter |
+
+**How matches are ranked:**
+
+| Factor | Points |
+|---|---|
+| They teach a skill you want to learn | +10 each |
+| They want to learn a skill you teach | +6 each |
+| Both of the above (skill exchange) | +3 once |
+| Level fit: teacher's level above learner's (Beginner 1 … Expert 4) | +0 to +3 per exact match |
+| They teach another skill in a category you're learning in | +2 per category, max 2 |
+| Same university | +1 |
+
+- A student must share at least one skill or category with you to count as a match.
+- **Ties:** more "teaches what you want" skills, then display name, then id.
+- The app shows the reasons ("Teaches Python (Advanced), which you want to learn"), never the number.
+- The score orders the list; it is not a probability or a promise of compatibility.
+
 ### Demo data
 
 `npm run db:seed` creates fictional data only. Every domain uses the reserved `.example` top-level domain, so it can never reach a real person or university.
@@ -129,6 +155,7 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
 - **Phase 4:** networking, secure token storage, safe token refresh, auth state and route protection.
 - **Phase 5:** the complete sign-in experience. It covers login, registration, email verification (link or code), forgot and reset password, and sign-out, all against the real backend.
 - **Phase 6:** student profiles and skills. Students can view and edit their profile and preview how others see it. They can manage the skills they teach and want to learn: search the catalogue, filter by category, set a level, add, edit or remove. Categories and skills always come from the backend.
+- **Phase 7:** discovery. Students get suggestions with plain-language reasons (including two-way skill exchanges) and can search students by name or skill (debounced). They can filter by skill, teach/learn, category, minimum level and university, sort, load more, and open public profiles.
 
 ```powershell
 cd apps\mobile
@@ -143,6 +170,7 @@ flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:
 | `flutter test` | Unit and widget tests (fake network and storage; no backend needed) |
 | `flutter test integration_test/auth_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end auth flow on the emulator. Needs the backend and Mailpit running. Creates one fictional test account per run. |
 | `flutter test integration_test/profile_skills_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end profile and skills flow on the emulator (same prerequisites). Creates one fictional test account per run and changes only that account. |
+| `flutter test integration_test/discovery_flow_test.dart -d emulator-5554 --dart-define-from-file=env/dev.example.json` | Real end-to-end discovery and matching flow on the emulator (same prerequisites). Creates one fictional test account per run; other students are only read. |
 | `flutter analyze` | Static analysis |
 | `dart format lib test` | Format code |
 | `flutter build apk --debug --dart-define-from-file=env/dev.json` | Debug APK |

@@ -9,6 +9,7 @@ const OTHER = '01900000-0000-7000-8000-000000000002';
 function userRow(
   overrides: {
     id?: string;
+    role?: string;
     status?: string;
     verified?: boolean;
     discoverable?: boolean;
@@ -17,6 +18,7 @@ function userRow(
   return {
     id: overrides.id ?? OTHER,
     email: 'private@student.example',
+    role: overrides.role ?? 'STUDENT',
     status: overrides.status ?? 'ACTIVE',
     emailVerifiedAt:
       overrides.verified === false ? null : new Date('2026-01-01'),
@@ -160,7 +162,7 @@ describe('ProfilesService', () => {
 
       expect(
         prisma.user.findUnique.mock.calls[0][0].select.skills.where,
-      ).toEqual({ skill: { isActive: true } });
+      ).toEqual({ skill: { isActive: true, category: { isActive: true } } });
     });
 
     it.each([
@@ -169,6 +171,7 @@ describe('ProfilesService', () => {
       ['pending', { status: 'PENDING_VERIFICATION' }],
       ['suspended', { status: 'SUSPENDED' }],
       ['deactivated', { status: 'DEACTIVATED' }],
+      ['admin', { role: 'ADMIN' }],
     ])('returns the same 404 for a %s profile', async (_label, overrides) => {
       prisma.user.findUnique.mockResolvedValue(userRow(overrides));
       await expectNotFound(service.getPublicProfile(ME, OTHER));

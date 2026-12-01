@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/network/api_guard.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../discovery/application/discovery_providers.dart';
 import '../../profile/application/profile_providers.dart';
 import '../data/skill_models.dart';
 import '../data/skills_repository.dart';
@@ -77,6 +78,8 @@ class SkillActions {
   void _refresh() {
     _ref.invalidate(mySkillsProvider);
     _ref.invalidate(myProfileProvider);
+    // Suggestions are computed from these listings.
+    _ref.invalidate(matchesProvider);
   }
 }
 

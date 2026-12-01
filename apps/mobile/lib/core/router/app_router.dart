@@ -9,6 +9,10 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/discovery/data/discovery_models.dart';
+import '../../features/discovery/presentation/discovery_home_screen.dart';
+import '../../features/discovery/presentation/matches_screen.dart';
+import '../../features/discovery/presentation/student_search_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/my_profile_screen.dart';
@@ -42,6 +46,22 @@ abstract final class Routes {
       '/skills/${Uri.encodeComponent(listingId)}/edit';
   static String student(String userId) =>
       '/students/${Uri.encodeComponent(userId)}';
+
+  // Signed-in screens (Phase 7: discovery and matching).
+  static const discover = '/discover';
+  static const discoverSearch = '/discover/search';
+  static const discoverMatches = '/discover/matches';
+
+  /// Student search, optionally starting with a text query or a category.
+  static String discoverSearchWith({
+    String? query,
+    String? categoryId,
+    String? categoryName,
+  }) => _withQuery(discoverSearch, {
+    'q': query,
+    'categoryId': categoryId,
+    'categoryName': categoryName,
+  });
 
   /// [type] is `TEACH` or `LEARN` (pre-selects the tab).
   static String addSkillWith({String? type}) =>
@@ -230,6 +250,31 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/skills/:listingId/edit',
         builder: (context, state) =>
             EditSkillScreen(listingId: state.pathParameters['listingId']!),
+      ),
+      GoRoute(
+        path: Routes.discover,
+        builder: (context, state) => const DiscoveryHomeScreen(),
+      ),
+      GoRoute(
+        path: Routes.discoverSearch,
+        builder: (context, state) {
+          final categoryId = query(state, 'categoryId');
+          return StudentSearchScreen(
+            initialFilters: DiscoveryFilters(
+              query: query(state, 'q') ?? '',
+              category: categoryId == null
+                  ? null
+                  : NamedRef(
+                      id: categoryId,
+                      name: query(state, 'categoryName') ?? 'Category',
+                    ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: Routes.discoverMatches,
+        builder: (context, state) => const MatchesScreen(),
       ),
       GoRoute(
         path: '/students/:userId',

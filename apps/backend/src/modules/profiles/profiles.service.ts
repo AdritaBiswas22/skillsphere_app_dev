@@ -4,7 +4,9 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import {
   groupListings,
   LISTING_SELECT,
+  OFFERED_SKILL_WHERE,
 } from '../skills/skill-listing.mapper.js';
+import { isVisibleStudent } from './visibility.js';
 import type {
   MyProfileDto,
   PublicProfileDto,
@@ -39,13 +41,15 @@ function userSelect(onlyActiveSkills: boolean) {
   return {
     id: true,
     email: true,
+    role: true,
     status: true,
     emailVerifiedAt: true,
     createdAt: true,
     university: { select: { id: true, name: true, shortName: true } },
     profile: { select: PROFILE_FIELDS },
     skills: {
-      where: onlyActiveSkills ? { skill: { isActive: true } } : {},
+      // Public view: only skills still offered (active skill in an active category).
+      where: onlyActiveSkills ? { skill: OFFERED_SKILL_WHERE } : {},
       select: LISTING_SELECT,
     },
   } as const satisfies Prisma.UserSelect;
@@ -103,9 +107,10 @@ export class ProfilesService {
   }
 
   /**
-   * Another student's public profile. Students who are not active, not verified
-   * or who hid their profile get the same 404 as an unknown id, so the endpoint
-   * cannot be used to find out which accounts exist. You can always view your own.
+   * Another student's public profile. Accounts that fail the shared visibility
+   * rule (visibility.ts: student, active, verified, not hidden) get the same 404
+   * as an unknown id, so the endpoint cannot be used to find out which accounts
+   * exist. You can always view your own.
    */
   async getPublicProfile(
     viewerId: string,
@@ -114,11 +119,7 @@ export class ProfilesService {
     const user = await this.findUser(userId, true);
     if (!user) throw this.notFound();
     const isSelf = viewerId === userId;
-    const visible =
-      user.status === 'ACTIVE' &&
-      user.emailVerifiedAt !== null &&
-      user.profile.isDiscoverable;
-    if (!isSelf && !visible) throw this.notFound();
+    if (!isSelf && !isVisibleStudent(user)) throw this.notFound();
     return this.toPublicProfile(user);
   }
 

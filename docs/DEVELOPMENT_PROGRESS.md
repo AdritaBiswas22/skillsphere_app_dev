@@ -134,7 +134,39 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
 - Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
 
-## Phase 6 – Student profiles and skills 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+## Phase 7 – Skill discovery and student matching 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+
+- [x] 7.1 Inspected the repository (clean at `bb5ef9f`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
+- [x] 7.2 Decisions approved by the user before implementation:
+  - the scoring and tie-breaking rules;
+  - hidden students may still browse;
+  - one student-only visibility rule, also applied to `GET /profiles/:userId`.
+- [x] 7.3 Backend:
+  - shared visibility rule (`profiles/visibility.ts`);
+  - `GET /discovery/students` (public-field search, filters on the same listing, pagination, sorting);
+  - `GET /discovery/matches` (SQL-ranked, parameterised, paged, with explained reasons and directions);
+  - `GET /universities`;
+  - Swagger docs. The public profile now uses the shared rule and hides listings in inactive categories.
+- [x] 7.4 Mobile:
+  - Discover home, Find students (debounce, filters sheet with catalogue skill picker, chips, sort, paging) and Suggested for you (3 tabs, reasons, exchange badge, disclaimer);
+  - cards open the existing public profile;
+  - Home "Discover students" card;
+  - suggestions refresh when your own skills change.
+- [x] 7.5 Bug found by the widget tests and fixed: in the search screen's horizontal filter row, the theme's full-width buttons got infinite width (a layout crash). Those buttons now size to their content.
+- [x] 7.6 Backend tests:
+  - unit tests for the matching rules, query building, service, controller and DTO validation;
+  - an e2e suite covering ranking with exact expected scores and ties, SQL/TypeScript score agreement, directions, paging, every filter and combinations, and self-exclusion;
+  - hidden, suspended, unverified and admin accounts excluded everywhere, no private fields or legal-name/email search, invalid input, cleanup;
+  - all earlier suites still pass.
+- [x] 7.7 Mobile tests:
+  - models, filters, reason sentences, the repository;
+  - providers: debounce, immediate filter reloads, single load-more, stale responses, retry, refresh after skill changes, signed-out;
+  - widget tests for every screen: suggestions, empty/error states, search, filters, chips, sort, paging, navigation to profiles and back, tabs, sign-in required;
+  - route protection.
+- [x] 7.8 Real integration test `integration_test/discovery_flow_test.dart` on the emulator against the real backend, PostgreSQL and Mailpit.
+- Note: each discovery integration-test run creates one fictional account `mobile.it.disc.<random>@student.northbridge.example`.
+
+## Phase 6 – Student profiles and skills ✅ (verified and committed 2026-12-01 as `bb5ef9f`)
 
 - [x] 6.1 Inspected the repository (clean at `0a297d4`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
 - [x] 6.2 Backend `ProfilesModule`: `GET/PATCH /profiles/me`, `GET /profiles/:userId`. Strict allowlist (no mass assignment), length/format validation, IANA time-zone check, own-profile edits only, public view without private data, one 404 for hidden/inactive/unknown accounts, Swagger docs.
@@ -157,8 +189,8 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Phase 3 – Authentication (see above)
 - [x] Phase 4 – Flutter foundation (see above)
 - [x] Phase 5 – Mobile authentication (see above)
-- [x] Phase 6 – Student profiles and skills (see above; awaiting review before commit)
-- [ ] Phase 7 – Skill discovery
+- [x] Phase 6 – Student profiles and skills (see above)
+- [x] Phase 7 – Skill discovery and student matching (see above; awaiting review before commit)
 - [ ] Phase 8 – Learning sessions
 - [ ] Phase 9 – Chat
 - [ ] Phase 10 – Notifications, Redis, BullMQ

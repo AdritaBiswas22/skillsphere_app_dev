@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { escapeLike } from '../../common/utils/escape-like.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type {
   CreateSkillListingDto,
@@ -17,23 +18,13 @@ import type {
 import {
   groupListings,
   LISTING_SELECT,
+  OFFERED_SKILL_WHERE,
   SKILL_SELECT,
 } from './skill-listing.mapper.js';
 import { MAX_LISTINGS_PER_USER, SkillsErrorCode } from './skills.errors.js';
 
 /** Only skills that are active AND whose category is active can be searched or newly listed. */
-const OFFERED_SKILL: Prisma.SkillWhereInput = {
-  isActive: true,
-  category: { isActive: true },
-};
-
-/**
- * Prisma turns `contains` into SQL `ILIKE '%text%'` without escaping, so "%" or "_"
- * typed by a user would act as wildcards. Escape them (and the escape character itself).
- */
-export function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
+const OFFERED_SKILL: Prisma.SkillWhereInput = OFFERED_SKILL_WHERE;
 
 /**
  * The global skill catalogue (read-only here) and each student's own

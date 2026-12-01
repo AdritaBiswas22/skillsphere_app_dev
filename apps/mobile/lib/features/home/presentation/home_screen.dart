@@ -130,6 +130,14 @@ class HomeScreen extends ConsumerWidget {
                   ],
                   const SizedBox(height: AppSpacing.xl),
                   _HomeAction(
+                    key: const Key('home.discover'),
+                    icon: Icons.travel_explore_rounded,
+                    title: 'Discover students',
+                    subtitle: 'Suggestions and search by skill',
+                    onTap: () => context.push(Routes.discover),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _HomeAction(
                     key: const Key('home.myProfile'),
                     icon: Icons.person_outline_rounded,
                     title: 'My profile',
@@ -146,7 +154,7 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.xl),
                   Text(
-                    'Skill discovery, sessions and chat arrive in the next phases.',
+                    'Learning sessions and chat arrive in the next phases.',
                     style: text.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),

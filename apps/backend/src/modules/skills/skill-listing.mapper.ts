@@ -1,6 +1,12 @@
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { SkillDto, SkillListingDto } from './dto/skills.dto.js';
 
+/** Skills that are still offered: active, in an active category. */
+export const OFFERED_SKILL_WHERE = {
+  isActive: true,
+  category: { isActive: true },
+} as const satisfies Prisma.SkillWhereInput;
+
 /** The skill fields the API exposes (never internal flags). */
 export const SKILL_SELECT = {
   id: true,

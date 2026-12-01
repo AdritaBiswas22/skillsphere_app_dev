@@ -14,6 +14,11 @@ abstract final class ApiPaths {
   static String mySkill(String listingId) =>
       '/skills/me/${Uri.encodeComponent(listingId)}';
 
+  // Discovery (all require sign-in)
+  static const discoveryStudents = '/discovery/students';
+  static const discoveryMatches = '/discovery/matches';
+  static const universities = '/universities';
+
   // Auth
   static const register = '/auth/register';
   static const verifyEmail = '/auth/verify-email';
