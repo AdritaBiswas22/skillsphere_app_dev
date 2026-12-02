@@ -32,6 +32,18 @@ class AppConfig {
 
   /// e.g. `http://10.0.2.2:3000/api/v1` (never ends with a slash).
   final String apiBaseUrl;
+
+  /// The server root without the REST prefix, e.g. `http://10.0.2.2:3000`.
+  /// Socket.IO namespaces live here (`<serverOrigin>/chat`), NOT under /api/v1.
+  String get serverOrigin {
+    final uri = Uri.parse(apiBaseUrl);
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+    ).toString();
+  }
+
   final Duration connectTimeout;
   final Duration receiveTimeout;
 

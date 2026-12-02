@@ -32,6 +32,16 @@ abstract final class ApiPaths {
   static String sessionAction(String id, String action) =>
       '/sessions/${Uri.encodeComponent(id)}/$action';
 
+  // Chat (all require sign-in). Real-time events use the Socket.IO namespace
+  // /chat at the server root instead (see AppConfig.serverOrigin).
+  static const conversations = '/conversations';
+  static const conversationsUnreadCount = '/conversations/unread-count';
+  static String conversation(String id) =>
+      '/conversations/${Uri.encodeComponent(id)}';
+  static String conversationMessages(String id) =>
+      '${conversation(id)}/messages';
+  static String conversationRead(String id) => '${conversation(id)}/read';
+
   // Auth
   static const register = '/auth/register';
   static const verifyEmail = '/auth/verify-email';
