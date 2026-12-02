@@ -12,9 +12,9 @@
  * (RFC 2606 / RFC 6761), so they can never belong to a real university or person.
  */
 import { randomBytes } from 'node:crypto';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { config } from 'dotenv';
 import { hashPassword } from '../src/common/security/password-hash.js';
+import { createPgAdapter } from '../src/prisma/pg-adapter.js';
 import {
   type Prisma,
   PrismaClient,
@@ -456,7 +456,8 @@ async function main(): Promise<void> {
   }
 
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString }),
+    // UTC session, like every connection of the app (src/prisma/pg-adapter.ts).
+    adapter: createPgAdapter(connectionString),
   });
   try {
     // Argon2id is deliberately slow, so hash only for accounts that don't exist yet.

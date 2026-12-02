@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { config } from 'dotenv';
 import { type Prisma, PrismaClient } from '../src/generated/prisma/client.js';
+import { createPgAdapter } from '../src/prisma/pg-adapter.js';
 import {
   domainCandidates,
   extractEmailDomain,
@@ -147,7 +147,7 @@ describe('Database schema (e2e): relationships and constraints', () => {
 
   beforeAll(async () => {
     prisma = new PrismaClient({
-      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+      adapter: createPgAdapter(process.env.DATABASE_URL as string),
     });
     countsBefore = await countAll();
   });
