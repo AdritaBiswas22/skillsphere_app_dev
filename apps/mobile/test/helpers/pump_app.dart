@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skillsphere/app.dart';
 import 'package:skillsphere/core/router/app_router.dart';
+import 'package:skillsphere/features/chat/data/chat_socket.dart';
 
 import 'fakes.dart';
 import 'test_container.dart';
@@ -23,6 +24,7 @@ Future<void> pumpApp(
   required FakeHttpAdapter adapter,
   String? goTo,
   List<Override> overrides = const [],
+  ChatTransportFactory? chatTransportFactory,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.625;
@@ -31,7 +33,11 @@ Future<void> pumpApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        ...fakeOverrides(storage: storage, adapter: adapter),
+        ...fakeOverrides(
+          storage: storage,
+          adapter: adapter,
+          chatTransportFactory: chatTransportFactory,
+        ),
         ...overrides,
       ],
       child: const SkillSphereApp(),
