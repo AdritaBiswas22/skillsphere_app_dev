@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import type { Env } from './config/env.validation.js';
+import { CHAT_SWAGGER_DESCRIPTION } from './modules/chat/chat.docs.js';
 
 /** Every route lives under this prefix, e.g. /api/v1/health. */
 export const API_PREFIX = 'api/v1';
@@ -49,6 +50,8 @@ export function configureApp(app: INestApplication): void {
         )
         .setVersion('1.0')
         .addBearerAuth() // JWT auth arrives in Phase 3
+        // Swagger can't describe WebSockets: the Socket.IO chat protocol is documented in this tag.
+        .addTag('Chat', CHAT_SWAGGER_DESCRIPTION)
         .build(),
     );
     SwaggerModule.setup(SWAGGER_PATH, app, document, {

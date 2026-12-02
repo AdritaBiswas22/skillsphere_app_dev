@@ -42,6 +42,8 @@ import { SessionService } from './session.service.js';
     OneTimeTokenService,
     JwtAuthGuard,
   ],
-  exports: [JwtAuthGuard],
+  // AccessTokenService + SessionService: the chat gateway authenticates socket
+  // handshakes with exactly the same checks as JwtAuthGuard.
+  exports: [JwtAuthGuard, AccessTokenService, SessionService],
 })
 export class AuthModule {}

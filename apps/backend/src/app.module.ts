@@ -7,6 +7,7 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
 import { type Env, validateEnv } from './config/env.validation.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard.js';
 import { buildThrottlers } from './modules/auth/rate-limit.js';
 import { DiscoveryModule } from './modules/discovery/discovery.module.js';
@@ -19,8 +20,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
  * The root module: infrastructure plus the feature modules (auth, profiles,
- * skills, universities, discovery, learning requests, sessions).
- * Chat, notifications, reviews ... come later.
+ * skills, universities, discovery, learning requests, sessions, chat).
+ * Notifications, reviews ... come later.
  */
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     DiscoveryModule,
     LearningRequestsModule,
     SessionsModule,
+    ChatModule,
   ],
   providers: [
     // Global guards run in this order: rate limiting first (cheap), then authentication.
