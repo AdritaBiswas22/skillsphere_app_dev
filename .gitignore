@@ -59,3 +59,25 @@ logs/
 
 # ---------- Local developer tools (downloaded binaries, e.g. Mailpit) ----------
 tools/
+
+# ---------- Additional exclusions (merged from the original GitHub .gitignore + security review) ----------
+# Firebase config and service credentials
+firebase_options.dart
+firebase-adminsdk*.json
+# Local AI-assistant settings
+.claude/settings.local.json
+# Flutter / iOS / Android generated output
+**/ios/Pods/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+.pub-cache/
+# Next.js (admin, planned)
+next-env.d.ts
+# Password databases, database dumps and backups
+# (no broad *.sql rule: Prisma migration SQL files must stay tracked)
+*.kdbx
+*.dump
+*.backup
+*.bak
+backups/

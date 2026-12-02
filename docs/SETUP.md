@@ -86,6 +86,29 @@ npm run db:seed        # fictional demo data (only creates missing rows)
 
 Avoid `prisma migrate reset` and `prisma db push` on a database whose data you want to keep. Both can delete data.
 
+### Database time zone (UTC)
+
+Every connection the project opens (the API, `npm run db:seed`, unit and e2e tests) runs its PostgreSQL session in **UTC**. How it's set up:
+- **One helper:** connections are created only through `createPgAdapter()` in `src/prisma/pg-adapter.ts`, which adds `-c TimeZone=UTC` to every pooled connection. A unit test fails if any file creates a database connection another way.
+- **Database default:** migration `20261201190230_store_timestamps_in_utc` sets the database's default time zone to UTC, so psql and Prisma Studio show UTC too.
+- **Startup check:** the API refuses to start if its session isn't UTC, or if that migration isn't applied yet. The error message explains what to do.
+
+**Check it yourself (read-only):**
+```powershell
+psql -h localhost -U skillsphere -d skillsphere_dev -c "SHOW TimeZone;"   # expect: UTC (after the migration)
+npm run prisma:status
+```
+
+**Applying the UTC migration to a database that already has data:**
+1. Stop the API.
+2. Back up the database with `pg_dump --format=custom`, into a folder outside the repository.
+3. Run `npm run prisma:deploy`.
+4. Start the API.
+
+On an empty database the migration only sets the UTC default. It refuses to correct data it doesn't recognise (for example a database that was already converted, or one with mixed data).
+
+Don't add an `options=` parameter to `DATABASE_URL`: it would replace the UTC setting, and the startup check would stop the API.
+
 ### Run
 
 ```powershell
@@ -144,6 +167,13 @@ The e2e tests are safe to run against your development database:
 - `test/auth.e2e-spec.ts` creates its own temporary university with random `.example` domains, deletes only that afterwards, and checks that row counts match the start.
 - `test/auth-rate-limit.e2e-spec.ts` uses only unknown emails, so it writes nothing.
 - All e2e tests capture emails in memory (`MAIL_TRANSPORT=memory`), so Mailpit isn't needed, and they run one file at a time.
+- `test/chat.e2e-spec.ts` (Phase 9) runs against a **separate local database, `skillsphere_test`**, never against `skillsphere_dev`.
+  - **Why:** chat messages are append-only and their senders can't be deleted, and the suite needs real COMMITs from several connections.
+  - **Setup:** on first run, `test/support/test-database.ts` creates the database (same server and user as `DATABASE_URL`) and runs `prisma migrate deploy` on it. Later runs only apply new migrations.
+  - **Contents:** each run adds its own fictional `.example` students and messages there.
+  - **Safety:** the suite checks that `skillsphere_dev` row counts are unchanged.
+  - **Clean-up:** you can drop `skillsphere_test` at any time; it is recreated automatically.
+- `test/timezone.e2e-spec.ts` also runs against `skillsphere_test`. It checks that every instant the API writes is stored as that exact instant: requests, sessions, rescheduling, tokens, chat, `now()`, defaults and pooled connections. It also runs `npm run db:seed` there (fictional `.example` demo data) to check the seed connection.
 
 ### npm security notes
 

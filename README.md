@@ -1,31 +1,68 @@
 # SkillSphere
 
-A student-to-student **skill exchange and peer mentorship** platform. Students across universities offer skills they know, learn new ones from peers, chat, schedule learning sessions, exchange learning credits, and review one another.
+**A multi-university skill exchange and peer mentorship platform.** Learn from peers. Share what you know. Grow together.
+
+> 🚧 Work in progress — CSE 464 Mobile App Development project, East Delta University, Fall 2026.
+
+Students list the skills they can teach and the skills they want to learn, discover matching students across universities, send learning requests that book sessions, and chat in real time. Learning credits, reviews, push notifications and an admin dashboard are planned for later phases (see [Features and project phases](#features-and-project-phases)).
+
+## Features and project phases
+
+| Phase | Status | What it delivers |
+|---|---|---|
+| 0–1 | ✅ Done | Windows development environment; NestJS backend foundation (config, health check, Swagger, error format) |
+| 2 | ✅ Done | PostgreSQL schema with Prisma migrations and fictional demo data |
+| 3 | ✅ Done | Authentication: university-email registration, email verification, login, refresh-token rotation, password reset |
+| 4 | ✅ Done | Flutter foundation: networking, secure token storage, auth state and route protection |
+| 5 | ✅ Done | Mobile authentication screens against the real backend |
+| 6 | ✅ Done | Student profiles and skills (teach / learn listings with levels) |
+| 7 | ✅ Done | Student discovery: search, filters and suggested matches with plain-language reasons |
+| 8 | ✅ Done | Learning requests and sessions: request, accept-and-book, decline, cancel, reschedule, complete; no double-booking |
+| 9 | ✅ Done | Real-time chat: REST + Socket.IO, live delivery, read receipts (Sent / Seen), unread badges, reconnect catch-up |
+| 10 | Planned | Notifications, Redis, BullMQ |
+| 11 | Planned | Reviews and learning credits |
+| 12 | Planned | Admin dashboard |
+| 13 | Planned | Testing and security hardening |
+| 14 | Planned | Deployment |
+
+Progress details: [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
 
 ## Repository layout
 
 ```
 skillsphere/
 ├── apps/
-│   ├── backend/   NestJS + Prisma + PostgreSQL REST/WebSocket API
-│   ├── mobile/    Flutter app for students (Riverpod, GoRouter, Dio)
-│   └── admin/     Next.js admin dashboard (Tailwind, shadcn/ui)
-├── docs/          Architecture, setup guide, progress checklist
+│   ├── backend/   NestJS + Prisma + PostgreSQL REST and Socket.IO API
+│   ├── mobile/    Flutter app for students (Riverpod, GoRouter, Dio, Socket.IO client)
+│   └── admin/     Admin dashboard (planned for Phase 12; not started)
+├── docs/          Architecture, setup guide, chat protocol, progress checklist
 └── scripts/       PowerShell helper scripts for local development
 ```
 
 Each app is an independent project with its own dependencies.
 
+## Architecture
+
+```
+Flutter app ──HTTPS REST (/api/v1)──▶ NestJS API ──Prisma──▶ PostgreSQL (UTC)
+     └────────Socket.IO (/chat)─────▶     │
+                                          └──SMTP──▶ Mailpit (local email, development only)
+```
+
+- **Backend:** feature modules (auth, profiles, skills, discovery, learning requests, sessions, chat). Global JWT guard, rate limiting, validation and one error format.
+- **Mobile:** feature-first structure with Riverpod state, GoRouter navigation and a Dio client with automatic token refresh.
+- **Details:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Tech stack
 
 | Layer | Technologies |
 |---|---|
-| Mobile | Flutter 3.50, Dart 3.14, Riverpod 3, GoRouter 18, Dio 5, flutter_secure_storage 11, material_ui (socket_io_client in Phase 9) |
-| Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO (Phase 9) |
+| Mobile | Flutter 3.50, Dart 3.14, Riverpod 3, GoRouter 18, Dio 5, flutter_secure_storage 11, material_ui, socket_io_client |
+| Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO |
 | Local email testing | Mailpit (local inbox, development only) |
-| Background jobs | Redis-compatible server + BullMQ (from Phase 10) |
-| Admin | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
-| Notifications | Firebase Cloud Messaging (from Phase 10) |
+| Background jobs | Redis-compatible server + BullMQ (planned, Phase 10) |
+| Admin | Next.js, TypeScript, Tailwind CSS, shadcn/ui (planned, Phase 12) |
+| Notifications | Firebase Cloud Messaging (planned, Phase 10) |
 
 ## Getting started
 
@@ -142,6 +179,27 @@ All endpoints need sign-in and act as the signed-in student; participant ids are
 - **Visibility:** the recipient must be a visible, active, verified student. Hidden students may still send requests, and the recipient then sees their public card.
 - **More detail:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#learning-requests-and-sessions-phase-8).
 
+## Chat API (Phase 9)
+
+Students linked by a pending/accepted learning request or a scheduled/completed session can chat. When the link ends, the conversation stays readable but becomes read-only.
+
+| Method & path / event | What it does |
+|---|---|
+| `GET /api/v1/conversations` | My conversations (other student's public card, last message, unread count, `canSend`) |
+| `GET /api/v1/conversations/unread-count` | Unread totals for badges |
+| `POST /api/v1/conversations` | Open (or get) the single conversation with a linked student |
+| `GET /api/v1/conversations/:id/messages?beforeSeq=\|afterSeq=` | History, 30 per page, oldest first; `afterSeq` recovers messages after a reconnect |
+| `POST /api/v1/conversations/:id/messages` · `/read` | Send (HTTP alternative) · mark read |
+| Socket.IO `/chat` | Handshake `auth: { token }`. Client events `message:send` and `conversation:read` (with acknowledgements); server events `message:new`, `conversation:read` and `chat:error`. |
+
+**Guarantees:**
+- **Ordering:** gap-free per-conversation sequence numbers, allocated under a row lock and checked by the database at commit. Messages are append-only.
+- **Retries:** reusing a `clientMessageId` returns the stored message.
+- **Read receipts:** move forward only.
+- **Limits:** 2,000 characters per message, 20 messages per 10 s, 5 connections per user.
+
+The full protocol is in [docs/CHAT_API.md](docs/CHAT_API.md).
+
 ### Demo data
 
 `npm run db:seed` creates fictional data only. Every domain uses the reserved `.example` top-level domain, so it can never reach a real person or university.
@@ -154,6 +212,13 @@ All endpoints need sign-in and act as the signed-in student; participant ids are
 | Accounts | 6 | `admin@skillsphere.example` (admin), `maya.fernandes@student.northbridge.example`, `sara.lindqvist@riverside-arts.example`, … (one is still pending verification) |
 
 Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. It's never printed and is only stored as an Argon2id hash. During Phase 3 testing an extra verified account, `demo.student@student.northbridge.example` (same password), was created through the real registration flow.
+
+## Time zones
+
+- **Storage:** all timestamps are stored and exchanged as **UTC instants** (`…Z` in the API), and every database session runs in UTC, through `createPgAdapter()`.
+- **Display:** the app shows times in the phone's time zone. A student in Bangladesh sees 10:00Z as 16:00.
+- **Sessions:** a session also stores its agreed IANA time zone.
+- **Details:** see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#time-zones).
 
 ## Backend commands (`apps/backend`)
 
@@ -182,6 +247,7 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
 - **Phase 4:** networking, secure token storage, safe token refresh, auth state and route protection.
 - **Phase 5:** the complete sign-in experience. It covers login, registration, email verification (link or code), forgot and reset password, and sign-out, all against the real backend.
 - **Phase 6:** student profiles and skills. Students can view and edit their profile and preview how others see it. They can manage the skills they teach and want to learn: search the catalogue, filter by category, set a level, add, edit or remove. Categories and skills always come from the backend.
+- **Phase 7:** discovery. Students get suggestions with plain-language reasons (including two-way skill exchanges) and can search students by name or skill (debounced). They can filter by skill, teach/learn, category, minimum level and university, sort, load more, and open public profiles.
 - **Phase 8:** learning requests and sessions:
   - "Request to learn" from a public profile: pick one of their skills, a date, time, duration, place and message, confirm, send;
   - received and sent request lists with accept, decline and cancel;
@@ -189,7 +255,12 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
   - rescheduling by proposal and confirmation;
   - cancellation and completion;
   - Home shows the next session and new requests.
-- **Phase 7:** discovery. Students get suggestions with plain-language reasons (including two-way skill exchanges) and can search students by name or skill (debounced). They can filter by skill, teach/learn, category, minimum level and university, sort, load more, and open public profiles.
+- **Phase 9:** real-time chat:
+  - Messages list (last message, time, unread count) and a chat screen with day separators and Sent / Seen ticks;
+  - live delivery over Socket.IO, with an HTTP fallback and duplicate-safe retries;
+  - read receipts that update live, an unread badge on Home and a connection banner;
+  - missed messages recovered after reconnecting or resuming the app;
+  - "Message" buttons on student profiles, learning requests and sessions.
 
 ```powershell
 cd apps\mobile
@@ -219,7 +290,19 @@ The admin dashboard (Phase 12) gets its own section when it is built.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – how the pieces fit together
 - [docs/SETUP.md](docs/SETUP.md) – Windows development environment setup
 - [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md) – roadmap and progress checklist
+- [docs/CHAT_API.md](docs/CHAT_API.md) – chat REST endpoints and Socket.IO protocol
 
 ## Security
 
 Secrets (database passwords, JWT secrets, API keys) live only in git-ignored `.env` files. Each app ships a `.env.example` with placeholder values. Never commit a real `.env`.
+
+## Team
+
+| Member | Role | GitHub |
+|---|---|---|
+| hrittikadutta85-gif | Backend | [@hrittikadutta85-gif](https://github.com/hrittikadutta85-gif) |
+| Atanu-dewanjee | Backend | [@Atanu-dewanjee](https://github.com/Atanu-dewanjee) |
+| AdritaBiswas22 | Frontend | [@AdritaBiswas22](https://github.com/AdritaBiswas22) |
+| arpita1-1 | Frontend | [@arpita1-1](https://github.com/arpita1-1) |
+
+Roles describe each member's area in the team. Authorship of the code is recorded in the Git history.

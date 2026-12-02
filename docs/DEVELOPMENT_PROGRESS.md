@@ -134,7 +134,50 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
 - Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
 
-## Phase 8 – Learning sessions and booking 🟡 (implemented and verified 2026-12-01; awaiting review, not committed)
+## Phase 9 – Real-time chat ✅ (backend and Flutter implemented and verified on the emulator 2026-12-02)
+
+- [x] 9.1 Plan approved:
+  - chat only between linked students (pending/accepted request or scheduled/completed session), history readable afterwards;
+  - one conversation per pair;
+  - per-conversation sequence numbers with forward-only read watermarks;
+  - limits: 2,000 characters, 20 messages per 10 s, 30 per page, 5 connections per user.
+- [x] 9.2 Migration `20261201172443_add_chat_conversations_and_messages`:
+  - two reviews added append-only triggers (UPDATE/DELETE/TRUNCATE), `seq = last_seq` on insert, single-step counters and a deferred commit-time check;
+  - rehearsed in a rolled-back transaction (45 checks);
+  - applied with approval: additive, existing rows unchanged, no drift.
+- [x] 9.3 Backend `chat` module:
+  - REST under `/api/v1/conversations` (list, unread count, open, details, history with `beforeSeq`/`afterSeq`, send, mark read);
+  - Socket.IO namespace `/chat` (handshake JWT auth, per-event session check, close on token expiry, 5 connections per user, `message:send`/`conversation:read` with acknowledgements, `message:new`/`conversation:read`/`chat:error` pushes);
+  - Swagger + [docs/CHAT_API.md](CHAT_API.md).
+- [x] 9.4 Sending: row-locked counter, then the insert, then COMMIT (deferred check). `clientMessageId` de-duplication, including simultaneous retries. A shared rate limit for HTTP and socket.
+- [x] 9.5 Isolated test database `skillsphere_test`: created and migrated automatically by `test/support/test-database.ts`. The chat e2e suite runs there, because messages are append-only and their senders can't be deleted. `skillsphere_dev` is only read, and the suite checks it is unchanged.
+- [x] 9.6 Tests:
+  - unit: eligibility, mapping, validation, limiter, connection registry, socket errors, service and gateway;
+  - e2e: 40 tests, including two sockets per user, real two-connection lock waiting, a real COMMIT of the deferred check, rollback, duplicates, read-only, reconnect + `afterSeq`;
+  - all earlier suites still pass.
+- [x] 9.7 Flutter chat:
+  - data layer: models, repository and a Socket.IO client that refreshes the access token;
+  - state: one app-wide connection, the conversation list and a thread controller (ordering by `seq`, `afterSeq` catch-up, pending messages by `clientMessageId`, socket first with HTTP fallback, debounced read receipts);
+  - UI: Messages list, chat screen, unread badge on Home, connection banner, and "Message" buttons on profiles, requests and sessions;
+  - verified on the emulator with two accounts: live delivery both ways, read receipts, unread counts, reconnection and catch-up.
+  - Fixed after that test: Seen now updates live after a reply (the server sends `conversation:read` after each committed send), and the Home unread badge stays round.
+- [x] 9.8 **Time-zone correction** (a pre-existing issue found while testing chat):
+  - **Cause:** the PostgreSQL server runs sessions in `Asia/Dhaka`. Prisma 7's `@prisma/adapter-pg` writes a `Date` as its UTC clock time without an offset (PostgreSQL read it as Dhaka time) and, when reading, replaces the session offset with `+00:00`.
+  - **Effect:** the app always showed correct times, but stored instants were 6 hours early, and SQL `now()` / column defaults were read 6 hours late.
+  - **Code (done):**
+    - every connection (API, seed, tests) is created by `createPgAdapter()` with `TimeZone=UTC`;
+    - the API refuses to start if its session isn't UTC or the database hasn't been converted;
+    - new tests: `test/timezone.e2e-spec.ts` and a Flutter display test.
+  - **Data migration** `20261201190230_store_timestamps_in_utc`:
+    - **Rehearsed** on `skillsphere_tzcheck`, a clone restored from the verified backup: 719/719 app-visible instants unchanged, guards tested, full e2e suite passed. The clone was then dropped.
+    - **`skillsphere_test`** was recreated (its test data had mixed timestamp origins).
+    - **✅ Applied to `skillsphere_dev` on 2026-12-01 (19:3x UTC) with approval**, after the pre-apply checks: content fingerprints and write counters unchanged since the backup, no connections, backend stopped.
+      - **Final file:** SHA-256 `aef9a6e0…`. Its database allow-list is `skillsphere_dev` only (Option B).
+      - **Results:** 719/719 app-visible instants unchanged, every stored value +6 h, new sessions UTC, triggers and constraints intact, migration checksums MATCH.
+      - **Afterwards:** the API starts (guard passes), and all unit (306) and e2e (299) tests pass.
+      - **Backup:** `C:\dev\skillsphere-backups\…_pre-utc-correction.dump`.
+
+## Phase 8 – Learning sessions and booking ✅ (verified and committed 2026-12-01 as `b9bdd9d`)
 
 - [x] 8.1 Inspected the repository at `c505b03`. The booking lifecycle and schema were proposed first; decisions approved by the user:
   - a request proposes the time, and accepting books the session;
@@ -219,8 +262,8 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Phase 5 – Mobile authentication (see above)
 - [x] Phase 6 – Student profiles and skills (see above)
 - [x] Phase 7 – Skill discovery and student matching (see above)
-- [x] Phase 8 – Learning sessions and booking (see above; awaiting review before commit)
-- [ ] Phase 9 – Chat
+- [x] Phase 8 – Learning sessions and booking (see above)
+- [x] Phase 9 – Real-time chat (see above)
 - [ ] Phase 10 – Notifications, Redis, BullMQ
 - [ ] Phase 11 – Reviews and learning credits
 - [ ] Phase 12 – Admin dashboard

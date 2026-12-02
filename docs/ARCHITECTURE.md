@@ -149,6 +149,34 @@ Since Phase 3, errors may also carry a machine-readable `code`, e.g. `"code": "E
 
 Verify at any time (both read-only): `npm run prisma:status` and `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` (exit code 0 means the database matches the schema).
 
+## Time zones
+
+**Rule: the database stores instants in UTC, and people see local time.**
+
+| Layer | How |
+|---|---|
+| PostgreSQL columns | Every moment is `TIMESTAMPTZ(3)`, an absolute instant. Never use `TIMESTAMP` without a time zone for real moments. |
+| Database sessions | Always **UTC**. `createPgAdapter()` (`src/prisma/pg-adapter.ts`) passes `options: '-c TimeZone=UTC'`, which `pg` sends with **every** new pooled connection. Migration `20261201190230_store_timestamps_in_utc` also sets the database default to UTC, so psql, Prisma Studio and the Prisma CLI agree. |
+| Startup guard | `PrismaService` checks `current_setting('TimeZone') = 'UTC'` and that the UTC migration is applied. Otherwise the API refuses to start, with an explanation; credentials are never logged. |
+| API input | ISO 8601 **with an offset** (`Z` or `+06:00`), required by the DTOs and turned into an instant |
+| API output | ISO 8601 in UTC (`…Z`) |
+| Sessions' agreed zone | Stored separately as an IANA name (`timezone`, e.g. `Asia/Dhaka`), which knows daylight-saving rules |
+| Server-generated times | `new Date()` in the API or SQL `now()`; both are correct with UTC sessions |
+| Flutter | Parses `…Z` and displays with `.toLocal()`. A phone set to Asia/Dhaka shows 10:00Z as 16:00. |
+
+**Why the session must be UTC:** `@prisma/adapter-pg` sends a `Date` as its UTC clock time **without an offset**, and PostgreSQL interprets that text in the session time zone. When reading, the adapter **replaces the session offset with `+00:00`**. Both steps are only correct in a UTC session.
+
+Until Phase 9 the server default `Asia/Dhaka` applied. The app round-tripped correctly, because the two 6-hour errors cancelled out, but:
+- stored instants were 6 hours early;
+- values from SQL `now()` / column defaults were read 6 hours late.
+
+The UTC migration corrects the stored data. It only runs after positively identifying that shifted state, and refuses anything else.
+
+**Avoiding a repeat:**
+- Never call `new PrismaPg(...)` directly (a unit test fails if you do), and don't put an `options=` parameter in `DATABASE_URL`.
+- Compare times as instants, never as wall-clock text.
+- To check a session yourself: `SHOW TimeZone;` in psql (should print `UTC`).
+
 ## Database schema (Phase 2)
 
 ### The big picture
@@ -252,7 +280,7 @@ The matching rules live in `src/modules/universities/email-domain.ts` and have u
 | Phase | Planned tables | How they attach |
 |---|---|---|
 | 8 – Sessions | ✅ created: `learning_requests`, `learning_sessions` | See "Learning requests and sessions (Phase 8)". They reference the **skill** rather than the listing row, so history survives when a listing is removed. |
-| 9 – Chat | `conversations`, `conversation_participants`, `messages` | → `users` |
+| 9 – Chat | ✅ created: `conversations` (ordered pair `user_low_id < user_high_id`, no participants table needed for 1-to-1), `messages` | See "Real-time chat (Phase 9)". |
 | 11 – Reviews | `reviews` | → a completed `learning_sessions` row, reviewer and reviewee `users` |
 | 11 – Credits | `credit_transactions` (append-only ledger) | → `users` and `learning_sessions`. Balance = sum of entries, so there's no balance column that could drift. |
 
@@ -782,6 +810,56 @@ Every transition is a **conditional update** (`… WHERE id = ? AND status = 'PE
 - **State:** `BookingActions` performs each action and then invalidates every request and session list, detail and home summary provider. Paged lists reuse Phase 7's `PagedListController`.
 - **Session expiry:** handled by the existing API client.
 - **Other participant's view:** they see changes when their screens load or are pulled to refresh; push notifications come in Phase 10.
+
+## Real-time chat (Phase 9)
+
+The protocol, endpoints, events and error codes are in [CHAT_API.md](CHAT_API.md). This section explains how the backend is built.
+
+### Backend pieces (`src/modules/chat`)
+
+| File | Role |
+|---|---|
+| `chat.service.ts` | All rules: eligibility, conversations, history, sending, read receipts. Used by both the REST controller and the gateway, so the two paths can never disagree. |
+| `chat.controller.ts` | REST under `/api/v1/conversations`, protected by the global JWT guard like every other route |
+| `chat.gateway.ts` | Socket.IO namespace `/chat`: handshake authentication, connection limit, token-expiry timer, event handlers with acknowledgements |
+| `chat-notifier.ts` | Pushes server events to the `user:<id>` room of each participant |
+| `chat-eligibility.ts` | The single "who may chat" rule (three indexed queries for any number of students) |
+| `chat.mapper.ts` | Rows → DTOs: public participant card only, SENT/SEEN status, unread counts |
+| `sliding-window-limiter.ts`, `connection-registry.ts` | In-memory rate limit (20 per 10 s) and 5-sockets-per-user limit. Single process; Redis later. |
+| `ws-errors.ts` | One safe error format for socket acknowledgements; payload validation with the same DTO rules as the REST `ValidationPipe` |
+
+### Authentication on sockets
+
+The handshake calls the same `AccessTokenService.verify()` (signature, issuer, audience, expiry, `typ`) and `SessionService.findActiveSessionUser()` (session not revoked, account active and verified) as `JwtAuthGuard`. Both are now exported by `AuthModule`. Only then is the socket accepted and put into its user's room.
+
+Event handlers are attached directly to each socket rather than with `@SubscribeMessage`. Nest's global HTTP guards, throttler and exception filter therefore never run in a WebSocket context, and HTTP authentication is unchanged. Every event re-checks the session, and a timer closes the socket when the access token expires.
+
+### Sending a message
+
+```
+rate limit (per user) → clientMessageId seen before? → return stored (duplicate)
+→ conversation is mine? (404) → still linked? (403 READ_ONLY)
+→ BEGIN
+     UPDATE conversations SET last_seq = last_seq + 1, last_message_at = <server time>   -- row lock: senders queue here
+     UPDATE conversations SET <my side>_last_read_seq = <new seq>
+     INSERT messages (seq = <new seq>, created_at = <same server time>)
+  COMMIT  -- deferred trigger: every allocated seq has its message
+→ push message:new to both users' rooms (not the sending socket)
+```
+
+- **If anything fails, both steps roll back.** A unique violation on `(sender_id, client_message_id)` means a simultaneous retry won: the stored winner is returned.
+- **The database backs these rules up independently:**
+  - triggers enforce `seq = last_seq` on insert, single-step counters, forward-only watermarks and append-only messages;
+  - CHECKs keep watermarks between 0 and `last_seq`;
+  - the deferred constraint trigger runs at commit.
+
+### Testing
+
+- **Unit tests** cover each piece with mocks.
+- **`test/chat.e2e-spec.ts`** runs the real app, HTTP and Socket.IO clients against the isolated `skillsphere_test` database (see SETUP). Besides the API behaviour it uses three independent connection pools to prove:
+  - a second transaction waits for the first one's row lock (seen in `pg_stat_activity`) and gets the next number;
+  - a counter increase without a message fails at a **real COMMIT**;
+  - a failed insert rolls back its number.
 
 ## Local ports
 
