@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../chat/presentation/widgets/chat_widgets.dart';
 import '../../skills/data/skill_models.dart';
 import '../../skills/presentation/widgets/skill_widgets.dart';
 import '../application/profile_providers.dart';
@@ -94,6 +95,15 @@ class _PublicProfileBody extends StatelessWidget {
                       context.push(Routes.requestToLearn(profile.userId)),
                   icon: const Icon(Icons.school_outlined),
                   label: const Text('Request to learn'),
+                ),
+              ],
+              // Never on my own profile. Whether chatting is allowed is up to
+              // the backend (it answers CHAT_NOT_ALLOWED otherwise).
+              if (!isMe) ...[
+                const SizedBox(height: AppSpacing.sm),
+                MessageButton(
+                  key: const Key('publicProfile.message'),
+                  participantId: profile.userId,
                 ),
               ],
               const SectionHeader('About'),

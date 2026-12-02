@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_time_format.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
+import '../../chat/presentation/widgets/chat_widgets.dart';
 import '../../profile/presentation/widgets/profile_widgets.dart';
 import '../../learning_requests/application/booking_providers.dart';
 import '../data/session_models.dart';
@@ -166,6 +167,11 @@ class _DetailsState extends ConsumerState<_Details> {
               ParticipantTile(
                 participant: s.other,
                 caption: s.iAmTeacher ? 'Learner' : 'Teacher',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              MessageButton(
+                key: const Key('sessionDetail.message'),
+                participantId: s.other.userId,
               ),
               const SectionHeader('Booking'),
               InfoRow(

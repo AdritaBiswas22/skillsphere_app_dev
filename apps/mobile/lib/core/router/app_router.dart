@@ -9,6 +9,8 @@ import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/chat/presentation/chat_screen.dart';
+import '../../features/chat/presentation/conversations_screen.dart';
 import '../../features/discovery/data/discovery_models.dart';
 import '../../features/discovery/presentation/discovery_home_screen.dart';
 import '../../features/discovery/presentation/matches_screen.dart';
@@ -87,6 +89,11 @@ abstract final class Routes {
   static String session(String id) => '/sessions/${Uri.encodeComponent(id)}';
   static String rescheduleSession(String id) =>
       '/sessions/${Uri.encodeComponent(id)}/reschedule';
+
+  // Signed-in screens (Phase 9: chat).
+  static const chats = '/chats';
+  static String chat(String conversationId) =>
+      '/chats/${Uri.encodeComponent(conversationId)}';
 
   /// [type] is `TEACH` or `LEARN` (pre-selects the tab).
   static String addSkillWith({String? type}) =>
@@ -172,6 +179,10 @@ String? authRedirect(AuthState auth, Uri location) {
       return Routes.signedOutOnly.contains(path) ? Routes.home : null;
   }
 }
+
+final _uuid = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);
 
 /// The `from` target, accepted only if it is an in-app path (never another
 /// site), so a crafted link can't redirect the user elsewhere.
@@ -344,6 +355,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/sessions/:sessionId/reschedule',
         builder: (context, state) =>
             RescheduleScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
+      GoRoute(
+        path: Routes.chats,
+        builder: (context, state) => const ConversationsScreen(),
+      ),
+      GoRoute(
+        path: '/chats/:conversationId',
+        // Conversation ids are UUIDs; anything else goes to the list.
+        redirect: (context, state) =>
+            _uuid.hasMatch(state.pathParameters['conversationId'] ?? '')
+            ? null
+            : Routes.chats,
+        builder: (context, state) => ChatScreen(
+          // Keyed by id, so opening another conversation starts a fresh screen.
+          key: ValueKey('chat-${state.pathParameters['conversationId']}'),
+          conversationId: state.pathParameters['conversationId']!,
+        ),
       ),
     ],
   );

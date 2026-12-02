@@ -6,6 +6,8 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_time_format.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../chat/application/conversations_controller.dart';
+import '../../chat/presentation/widgets/chat_widgets.dart';
 import '../../learning_requests/application/booking_providers.dart';
 
 /// Tappable card leading to a section of the app.
@@ -15,6 +17,7 @@ class _HomeAction extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.badge,
     super.key,
   });
 
@@ -22,6 +25,9 @@ class _HomeAction extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+
+  /// Shown before the arrow (e.g. an unread count).
+  final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +44,43 @@ class _HomeAction extends StatelessWidget {
         leading: Icon(icon, color: scheme.primary),
         title: Text(title),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: badge == null
+            ? const Icon(Icons.chevron_right_rounded)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  badge!,
+                  const SizedBox(width: AppSpacing.xs),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
       ),
+    );
+  }
+}
+
+/// "Messages" with the unread count. Only this tile watches the count (not
+/// the whole home screen), and only the number: other chat changes and the
+/// socket connection state never rebuild it.
+class _MessagesAction extends ConsumerWidget {
+  const _MessagesAction();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(
+      unreadSummaryProvider.select((value) => value.value?.messages ?? 0),
+    );
+    return _HomeAction(
+      key: const Key('home.messages'),
+      icon: Icons.chat_bubble_outline_rounded,
+      title: 'Messages',
+      subtitle: unread > 0
+          ? '$unread unread'
+          : 'Chat with the students you learn with',
+      badge: unread > 0
+          ? UnreadBadge(key: const Key('home.messages.unread'), count: unread)
+          : null,
+      onTap: () => context.push(Routes.chats),
     );
   }
 }
@@ -173,9 +214,11 @@ class HomeScreen extends ConsumerWidget {
                       subtitle: 'Requests you received and sent',
                       onTap: () => context.push(Routes.learningRequests),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    const _MessagesAction(),
                     const SizedBox(height: AppSpacing.xl),
                     Text(
-                      'Chat and notifications arrive in the next phases.',
+                      'Notifications arrive in a later phase.',
                       style: text.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),

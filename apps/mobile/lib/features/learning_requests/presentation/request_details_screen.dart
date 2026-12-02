@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_time_format.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
+import '../../chat/presentation/widgets/chat_widgets.dart';
 import '../../profile/presentation/widgets/profile_widgets.dart';
 import '../../sessions/presentation/widgets/booking_widgets.dart';
 import '../application/booking_providers.dart';
@@ -90,6 +91,11 @@ class _Details extends ConsumerWidget {
               ParticipantTile(
                 participant: other,
                 caption: request.iAmRecipient ? 'Wants to learn' : 'Teacher',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              MessageButton(
+                key: const Key('requestDetail.message'),
+                participantId: other.userId,
               ),
               const SectionHeader('Proposed session'),
               InfoRow(
