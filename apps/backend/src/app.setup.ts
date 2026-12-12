@@ -28,6 +28,15 @@ const PORTRAITS_DIR = fileURLToPath(
 export function configureApp(app: INestApplication): void {
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
+  // 0. The client's real address (`req.ip`, used by the rate limits) behind a
+  //    hosting provider. Only the last TRUST_PROXY_HOPS proxies are believed, so
+  //    addresses a client adds to X-Forwarded-For itself are ignored. Never
+  //    `true`: that would believe the client. With 0 the header is not read.
+  (app as NestExpressApplication).set(
+    'trust proxy',
+    config.get('TRUST_PROXY_HOPS', { infer: true }),
+  );
+
   // 1. All routes under /api/v1
   app.setGlobalPrefix(API_PREFIX);
 

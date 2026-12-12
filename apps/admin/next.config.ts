@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { checkHostedConfig } from "./src/lib/api-proxy/config";
+
+// A build on Vercel stops here if the API addresses are missing or local.
+checkHostedConfig(process.env);
 
 /**
  * Headers for every response of the dashboard. The Content Security Policy

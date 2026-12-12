@@ -2,15 +2,14 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
-import type { Env } from '../../config/env.validation.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { MAX_AVATAR_BYTES, toAvatarJpeg } from './avatar-image.js';
 import {
   AVATARS_PATH,
   avatarsDirectory,
-  AvatarStorage,
+  type AvatarStorage,
+  LocalAvatarStorage,
 } from './avatar-storage.js';
 import { AvatarsService } from './avatars.service.js';
 import type { ProfilesService } from './profiles.service.js';
@@ -33,8 +32,11 @@ const body = (data: Buffer, headers: Record<string, string> = {}) =>
     },
   }) as unknown as IncomingMessage;
 
-/** One profile row in memory, with the real file storage. */
-function setup(avatarUrl: string | null = null) {
+/** One profile row in memory, with the real file storage (or another one). */
+function setup(
+  avatarUrl: string | null = null,
+  storage: AvatarStorage = new LocalAvatarStorage(DATABASE_URL),
+) {
   const row = { avatarUrl };
   const updateMany = vi.fn(
     async ({ where, data }: { where: typeof row; data: typeof row }) => {
@@ -48,9 +50,7 @@ function setup(avatarUrl: string | null = null) {
   );
   const service = new AvatarsService(
     { profile: { updateMany, count } } as unknown as PrismaService,
-    new AvatarStorage({
-      get: () => DATABASE_URL,
-    } as unknown as ConfigService<Env, true>),
+    storage,
     { getMyProfile: async () => ({ ...row }) } as unknown as ProfilesService,
   );
   return { service, row, updateMany, count };
@@ -173,9 +173,7 @@ describe('AvatarsService', () => {
     const { service, row } = setup('/media/portraits/maliha-rahman.jpg');
     await service.remove(ME);
     expect(row.avatarUrl).toBeNull();
-    const storage = new AvatarStorage({
-      get: () => DATABASE_URL,
-    } as unknown as ConfigService<Env, true>);
+    const storage = new LocalAvatarStorage(DATABASE_URL);
     // Nor anything outside its own folder.
     await storage.remove(`${AVATARS_PATH}../../../package.json`);
     expect(existsSync('package.json')).toBe(true);

@@ -44,6 +44,15 @@ const baseEnvSchema = z.object({
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 
+  /**
+   * How many proxies stand between the internet and this server. 0 = none:
+   * clients connect directly (local development) and forwarded headers are
+   * ignored. Behind a hosting provider this must be the exact number: too low
+   * makes all clients share one rate limit, too high lets a client fake its
+   * address with `X-Forwarded-For`.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+
   /** How long the health check waits for the database before reporting it down. */
   HEALTH_DB_TIMEOUT_MS: z.coerce.number().int().positive().default(3_000),
 
@@ -124,6 +133,23 @@ const baseEnvSchema = z.object({
   /** Path of the Firebase service-account key (secret file). Empty = push notifications are off. */
   FIREBASE_SERVICE_ACCOUNT_FILE: z.string().optional(),
 
+  // ── Profile pictures ────────────────────────────────────────────────────────
+
+  /**
+   * Cloudinary account for profile pictures, for servers without a lasting
+   * disk. All three, or none: empty = files in apps/backend/uploads.
+   */
+  CLOUDINARY_CLOUD_NAME: z
+    .string()
+    .regex(/^[\w-]{0,64}$/, 'CLOUDINARY_CLOUD_NAME is only the cloud name')
+    .optional(),
+  CLOUDINARY_API_KEY: z
+    .string()
+    .regex(/^\d*$/, 'CLOUDINARY_API_KEY has digits only')
+    .optional(),
+  /** Secret that signs uploads and deletions. Never leaves the backend. */
+  CLOUDINARY_API_SECRET: z.string().optional(),
+
   // ── Video classes ───────────────────────────────────────────────────────────
 
   /** LiveKit project for video classes. All three, or none: empty = video is off. */
@@ -160,19 +186,22 @@ export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
         'outside production SMTP_HOST must be localhost (Mailpit), so no real emails are sent during development',
     });
   }
-  const livekit = [
-    'LIVEKIT_URL',
-    'LIVEKIT_API_KEY',
-    'LIVEKIT_API_SECRET',
-  ] as const;
-  const missing = livekit.filter((name) => !env[name]);
-  if (missing.length > 0 && missing.length < livekit.length) {
+  const groups = {
+    LIVEKIT: ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'],
+    CLOUDINARY: [
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_API_KEY',
+      'CLOUDINARY_API_SECRET',
+    ],
+  } as const;
+  for (const [group, names] of Object.entries(groups)) {
+    const missing = names.filter((name) => !env[name]);
+    if (missing.length === names.length) continue;
     for (const name of missing) {
       ctx.addIssue({
         code: 'custom',
         path: [name],
-        message:
-          'is missing. Set all three LIVEKIT values, or leave all three empty',
+        message: `is missing. Set all three ${group} values, or leave all three empty`,
       });
     }
   }

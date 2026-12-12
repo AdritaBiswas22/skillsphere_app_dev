@@ -52,6 +52,18 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...REQUIRED, PORT: 'abc' })).toThrow(/PORT/);
   });
 
+  it('trusts no proxy unless an exact, small number is given', () => {
+    expect(validateEnv({ ...REQUIRED }).TRUST_PROXY_HOPS).toBe(0);
+    expect(
+      validateEnv({ ...REQUIRED, TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS,
+    ).toBe(2);
+    for (const value of ['true', '-1', '1.5', '6', 'loopback', '*']) {
+      expect(() =>
+        validateEnv({ ...REQUIRED, TRUST_PROXY_HOPS: value }),
+      ).toThrow(/TRUST_PROXY_HOPS/);
+    }
+  });
+
   it('requires a JWT secret of at least 32 characters', () => {
     expect(() => validateEnv({ DATABASE_URL: REQUIRED.DATABASE_URL })).toThrow(
       /JWT_ACCESS_SECRET is required/,
@@ -89,6 +101,31 @@ describe('validateEnv', () => {
         MAIL_TRANSPORT: 'memory',
       }),
     ).toThrow(/cannot be used in production/);
+  });
+
+  it('needs all Cloudinary values or none, and never repeats them', () => {
+    const CLOUDINARY = {
+      CLOUDINARY_CLOUD_NAME: 'test-cloud',
+      CLOUDINARY_API_KEY: '123456789012345',
+      CLOUDINARY_API_SECRET: 'test-only-cloudinary-secret',
+    };
+    expect(validateEnv({ ...REQUIRED, ...CLOUDINARY })).toMatchObject(
+      CLOUDINARY,
+    );
+    for (const name of Object.keys(CLOUDINARY)) {
+      expect(() =>
+        validateEnv({ ...REQUIRED, ...CLOUDINARY, [name]: '' }),
+      ).toThrow(
+        `${name}: is missing. Set all three CLOUDINARY values, or leave all three empty`,
+      );
+    }
+    // The wrong value in the wrong place, e.g. the whole CLOUDINARY_URL.
+    for (const name of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY']) {
+      const wrong = { [name]: 'cloudinary://1:leaked@x' };
+      expect(() =>
+        validateEnv({ ...REQUIRED, ...CLOUDINARY, ...wrong }),
+      ).toThrow(/^(?!.*leaked)[^]*CLOUDINARY_/);
+    }
   });
 
   it('needs all LiveKit values or none', () => {

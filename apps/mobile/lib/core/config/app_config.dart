@@ -21,11 +21,27 @@ class AppConfig {
       defaultValue: defaultApiBaseUrl,
     );
     final config = AppConfig(apiBaseUrl: url);
-    // Release builds must never send tokens over unencrypted HTTP.
-    if (kReleaseMode && !config.apiBaseUrl.startsWith('https://')) {
-      throw StateError('API_BASE_URL must use https:// in release builds.');
+    // A release must never send tokens over unencrypted HTTP, and never look
+    // for the backend on the phone itself or in a home network.
+    if (kReleaseMode && !isPublicHttps(config.apiBaseUrl)) {
+      throw StateError(
+        "API_BASE_URL must be the online backend's https:// address in "
+        'release builds.',
+      );
     }
     return config;
+  }
+
+  /// Whether [url] uses https and a public internet name: no `localhost`, no
+  /// IP address and no reserved ending. android/app/build.gradle.kts checks
+  /// the same before it builds a release.
+  static bool isPublicHttps(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.isScheme('https')) return false;
+    final host = uri.host.toLowerCase();
+    return RegExp(r'^(?:[a-z0-9-]+\.)+[a-z]{2,}$').hasMatch(host) &&
+        !RegExp(r'\.(?:localhost|local|internal|lan|test|invalid|example)$')
+            .hasMatch(host);
   }
 
   static const defaultApiBaseUrl = 'http://10.0.2.2:3000/api/v1';

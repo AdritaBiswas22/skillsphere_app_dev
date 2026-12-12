@@ -1,5 +1,6 @@
 import { hashPassword } from '../../src/common/security/password-hash.js';
 import type {
+  Prisma,
   PrismaClient,
   ProficiencyLevel,
   StudyLevel,
@@ -8,7 +9,7 @@ import type {
 const DAY = 86_400_000;
 
 /** East Delta is real; its students here are made up and use another domain. */
-const UNIVERSITIES = {
+export const UNIVERSITIES = {
   eastDelta: {
     slug: 'east-delta-university',
     name: 'East Delta University',
@@ -45,7 +46,7 @@ const UNIVERSITIES = {
 
 type SkillRow = [slug: string, level: ProficiencyLevel, description?: string];
 
-interface DemoStudent {
+export interface DemoStudent {
   name: [first: string, last: string];
   university: keyof typeof UNIVERSITIES;
   field: string;
@@ -58,7 +59,7 @@ interface DemoStudent {
   learns: SkillRow[];
 }
 
-const STUDENTS: DemoStudent[] = [
+export const STUDENTS: DemoStudent[] = [
   {
     name: ['Maliha', 'Rahman'],
     university: 'shapla',
@@ -370,6 +371,60 @@ const portrait = (first: string, last: string) =>
 const emailOf = ({ name, university }: DemoStudent) =>
   `${name.join('.')}@${UNIVERSITIES[university].domains[0]}`.toLowerCase();
 
+/** One verified demo student with a profile and skills. Always a student, never another role. */
+export function newStudent(
+  student: DemoStudent,
+  account: { email: string; passwordHash: string; joined: Date },
+) {
+  const [firstName, lastName] = student.name;
+  const { email, passwordHash, joined } = account;
+  const skills = (type: 'TEACH' | 'LEARN', rows: SkillRow[]) =>
+    rows.map(([slug, level, description]) => ({
+      type,
+      level,
+      description,
+      skill: { connect: { slug } },
+    }));
+  return {
+    email,
+    passwordHash,
+    status: 'ACTIVE',
+    emailVerifiedAt: joined,
+    createdAt: joined,
+    university: {
+      connect: { slug: UNIVERSITIES[student.university].slug },
+    },
+    profile: {
+      create: {
+        fullName: `${firstName} ${lastName}`,
+        firstName,
+        lastName,
+        displayName: `${firstName} ${lastName[0]}.`,
+        headline: student.headline,
+        bio: [
+          student.bio,
+          student.available,
+          ...(student.university === 'eastDelta'
+            ? ['Demo profile, not a real student of this university.']
+            : []),
+        ].join('\n\n'),
+        avatarUrl: portrait(firstName, lastName),
+        fieldOfStudy: student.field,
+        studyLevel: student.study[0],
+        yearOfStudy: student.study[1],
+        timezone: 'Asia/Dhaka',
+        languages: student.languages,
+      },
+    },
+    skills: {
+      create: [
+        ...skills('TEACH', student.teaches),
+        ...skills('LEARN', student.learns),
+      ],
+    },
+  } satisfies Prisma.UserCreateInput;
+}
+
 /** Adds the missing demo students. Existing accounts keep their changes. */
 export async function seedStudents(
   db: PrismaClient,
@@ -414,54 +469,12 @@ export async function seedStudents(
       }
 
       for (const [index, student] of missing.entries()) {
-        const [firstName, lastName] = student.name;
-        const joined = new Date(Date.now() - (60 + index * 2) * DAY);
-        const skills = (type: 'TEACH' | 'LEARN', rows: SkillRow[]) =>
-          rows.map(([slug, level, description]) => ({
-            type,
-            level,
-            description,
-            skill: { connect: { slug } },
-          }));
         await tx.user.create({
-          data: {
+          data: newStudent(student, {
             email: emailOf(student),
             passwordHash: hashes[index],
-            status: 'ACTIVE',
-            emailVerifiedAt: joined,
-            createdAt: joined,
-            university: {
-              connect: { slug: UNIVERSITIES[student.university].slug },
-            },
-            profile: {
-              create: {
-                fullName: `${firstName} ${lastName}`,
-                firstName,
-                lastName,
-                displayName: `${firstName} ${lastName[0]}.`,
-                headline: student.headline,
-                bio: [
-                  student.bio,
-                  student.available,
-                  ...(student.university === 'eastDelta'
-                    ? ['Demo profile, not a real student of this university.']
-                    : []),
-                ].join('\n\n'),
-                avatarUrl: portrait(firstName, lastName),
-                fieldOfStudy: student.field,
-                studyLevel: student.study[0],
-                yearOfStudy: student.study[1],
-                timezone: 'Asia/Dhaka',
-                languages: student.languages,
-              },
-            },
-            skills: {
-              create: [
-                ...skills('TEACH', student.teaches),
-                ...skills('LEARN', student.learns),
-              ],
-            },
-          },
+            joined: new Date(Date.now() - (60 + index * 2) * DAY),
+          }),
         });
       }
     },
