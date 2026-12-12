@@ -48,6 +48,7 @@ class LearningRequest {
     required this.canReject,
     required this.canCancel,
     required this.createdAt,
+    this.creditCost = 0,
     this.message,
     this.location,
     this.responseMessage,
@@ -68,6 +69,7 @@ class LearningRequest {
         proposedStartsAt: requireDate(json, 'proposedStartsAt'),
         proposedEndsAt: requireDate(json, 'proposedEndsAt'),
         durationMinutes: requireField<num>(json, 'durationMinutes').toInt(),
+        creditCost: optionalField<num>(json, 'creditCost') ?? 0,
         timezone: requireField<String>(json, 'timezone'),
         location: optionalField<String>(json, 'location'),
         responseMessage: optionalField<String>(json, 'responseMessage'),
@@ -89,6 +91,9 @@ class LearningRequest {
   final DateTime proposedStartsAt;
   final DateTime proposedEndsAt;
   final int durationMinutes;
+
+  /// Price in learning credits. 0 = free (also before credits are launched).
+  final num creditCost;
   final String timezone;
   final String? location;
   final String? responseMessage;

@@ -44,4 +44,10 @@ export const AuthErrorCode = {
   INVALID_REFRESH_TOKEN: 'INVALID_REFRESH_TOKEN',
   REFRESH_TOKEN_REUSED: 'REFRESH_TOKEN_REUSED',
   WEAK_PASSWORD: 'WEAK_PASSWORD',
+  /** Signed in, but the endpoint needs another role (e.g. ADMIN). */
+  ROLE_NOT_ALLOWED: 'ROLE_NOT_ALLOWED',
+  /** Admin web sign-in: the request didn't come from an allowed dashboard address. */
+  ORIGIN_NOT_ALLOWED: 'ORIGIN_NOT_ALLOWED',
+  /** Admin web sign-in: the X-SkillSphere-Web: 1 header is missing. */
+  WEB_HEADER_REQUIRED: 'WEB_HEADER_REQUIRED',
 } as const;

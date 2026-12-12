@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/widgets/student_avatar.dart';
 import '../../data/discovery_models.dart';
 
-/// Avatar initial + name + university, shared by student and match cards.
+/// Avatar + name + university, shared by student and match cards.
 class StudentCardHeader extends StatelessWidget {
   const StudentCardHeader({required this.student, this.trailing, super.key});
 
@@ -20,16 +21,7 @@ class StudentCardHeader extends StatelessWidget {
     ].join(' · ');
     return Row(
       children: [
-        CircleAvatar(
-          radius: 22,
-          backgroundColor: scheme.primaryContainer,
-          child: Text(
-            student.displayName.isEmpty
-                ? '?'
-                : student.displayName.characters.first.toUpperCase(),
-            style: text.titleMedium?.copyWith(color: scheme.onPrimaryContainer),
-          ),
-        ),
+        StudentAvatar(name: student.displayName, imageUrl: student.avatarUrl),
         const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
         Expanded(
           child: Column(

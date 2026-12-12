@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/utils/date_time_format.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/student_avatar.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/chat_thread_controller.dart';
 import '../data/chat_models.dart';
@@ -76,7 +77,11 @@ class ChatScreen extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                   child: Row(
                     children: [
-                      ChatAvatar(name: participant.displayName, radius: 18),
+                      StudentAvatar(
+                        name: participant.displayName,
+                        imageUrl: participant.avatarUrl,
+                        radius: 18,
+                      ),
                       const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
                       Expanded(
                         child: Column(

@@ -4,6 +4,7 @@
 abstract final class ApiPaths {
   // Profiles (all require sign-in)
   static const myProfile = '/profiles/me';
+  static const myAvatar = '/profiles/me/avatar';
   static String publicProfile(String userId) =>
       '/profiles/${Uri.encodeComponent(userId)}';
 
@@ -32,6 +33,17 @@ abstract final class ApiPaths {
   static String sessionAction(String id, String action) =>
       '/sessions/${Uri.encodeComponent(id)}/$action';
 
+  /// Entry to the session's video class (POST, no body).
+  static String videoJoin(String sessionId) =>
+      sessionAction(sessionId, 'video/join');
+
+  // Learning credits (require sign-in). They answer 404 until the launch.
+  static const credits = '/credits';
+  static const creditTransactions = '/credits/transactions';
+
+  /// The reviews a student received (also 404 until the launch).
+  static String reviews(String userId) => '${publicProfile(userId)}/reviews';
+
   // Chat (all require sign-in). Real-time events use the Socket.IO namespace
   // /chat at the server root instead (see AppConfig.serverOrigin).
   static const conversations = '/conversations';
@@ -41,6 +53,15 @@ abstract final class ApiPaths {
   static String conversationMessages(String id) =>
       '${conversation(id)}/messages';
   static String conversationRead(String id) => '${conversation(id)}/read';
+
+  // Notifications (all require sign-in)
+  static const notifications = '/notifications';
+  static const notificationsUnreadCount = '/notifications/unread-count';
+  static const notificationsReadAll = '/notifications/read-all';
+  static const notificationDevices = '/notifications/devices';
+  static String notification(String id) =>
+      '/notifications/${Uri.encodeComponent(id)}';
+  static String notificationRead(String id) => '${notification(id)}/read';
 
   // Auth
   static const register = '/auth/register';

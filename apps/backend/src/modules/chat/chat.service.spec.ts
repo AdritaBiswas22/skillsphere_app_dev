@@ -1,4 +1,5 @@
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { NotificationEvents } from '../notifications/notification-events.js';
 import type { ChatNotifier } from './chat-notifier.js';
 import { DEFAULT_CHAT_LIMITS } from './chat.constants.js';
 import { ChatRateLimitedException } from './chat.errors.js';
@@ -80,6 +81,7 @@ function createPrismaMock() {
 describe('ChatService', () => {
   let prisma: ReturnType<typeof createPrismaMock>;
   let notifier: { toUser: ReturnType<typeof vi.fn> };
+  let events: Record<'chatMessage' | 'chatRead', ReturnType<typeof vi.fn>>;
   let service: ChatService;
 
   /** ME and OTHER share a pending request (or not). */
@@ -93,9 +95,11 @@ describe('ChatService', () => {
   function build(limits = DEFAULT_CHAT_LIMITS) {
     prisma = createPrismaMock();
     notifier = { toUser: vi.fn() };
+    events = { chatMessage: vi.fn(), chatRead: vi.fn() };
     service = new ChatService(
       prisma as unknown as PrismaService,
       notifier as unknown as ChatNotifier,
+      events as unknown as NotificationEvents,
       limits,
     );
   }

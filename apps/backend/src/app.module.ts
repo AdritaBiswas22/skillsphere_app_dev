@@ -9,19 +9,26 @@ import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { JwtAuthGuard } from './modules/auth/jwt-auth.guard.js';
+import { RolesGuard } from './common/guards/roles.guard.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 import { buildThrottlers } from './modules/auth/rate-limit.js';
+import { CreditsModule } from './modules/credits/credits.module.js';
+import { LAUNCHED } from './modules/credits/launch.js';
 import { DiscoveryModule } from './modules/discovery/discovery.module.js';
 import { LearningRequestsModule } from './modules/learning-requests/learning-requests.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
 import { SkillsModule } from './modules/skills/skills.module.js';
 import { UniversitiesModule } from './modules/universities/universities.module.js';
+import { VideoModule } from './modules/video/video.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 /**
  * The root module: infrastructure plus the feature modules (auth, profiles,
- * skills, universities, discovery, learning requests, sessions, chat).
- * Notifications, reviews ... come later.
+ * skills, universities, discovery, learning requests, sessions, video, chat,
+ * notifications, reviews).
  */
 @Module({
   imports: [
@@ -51,12 +58,18 @@ import { PrismaModule } from './prisma/prisma.module.js';
     DiscoveryModule,
     LearningRequestsModule,
     SessionsModule,
+    VideoModule,
     ChatModule,
+    NotificationsModule,
+    AdminModule,
+    ...(LAUNCHED ? [CreditsModule, ReviewsModule] : []),
   ],
   providers: [
-    // Global guards run in this order: rate limiting first (cheap), then authentication.
+    // Global guards run in this order: rate limiting first (cheap), then
+    // authentication, then roles (@Roles() and everything under /admin).
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useExisting: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

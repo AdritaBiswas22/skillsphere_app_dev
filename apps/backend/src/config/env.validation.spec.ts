@@ -91,6 +91,33 @@ describe('validateEnv', () => {
     ).toThrow(/cannot be used in production/);
   });
 
+  it('needs all LiveKit values or none', () => {
+    const LIVEKIT = {
+      LIVEKIT_URL: 'wss://project.livekit.example',
+      LIVEKIT_API_KEY: 'test-key',
+      LIVEKIT_API_SECRET: 'test-only-livekit-secret-123456789',
+    };
+    expect(validateEnv({ ...REQUIRED, ...LIVEKIT })).toMatchObject(LIVEKIT);
+    const off = {
+      LIVEKIT_URL: '',
+      LIVEKIT_API_KEY: '',
+      LIVEKIT_API_SECRET: '',
+    };
+    expect(validateEnv({ ...REQUIRED, ...off })).toMatchObject(off);
+
+    for (const name of Object.keys(LIVEKIT)) {
+      expect(() =>
+        validateEnv({ ...REQUIRED, ...LIVEKIT, [name]: '' }),
+      ).toThrow(`${name}: is missing`);
+    }
+    expect(() =>
+      validateEnv({ ...REQUIRED, ...LIVEKIT, LIVEKIT_URL: 'http://x.example' }),
+    ).toThrow(/must start with wss/);
+    expect(() =>
+      validateEnv({ ...REQUIRED, ...LIVEKIT, LIVEKIT_API_SECRET: 'cut-off' }),
+    ).toThrow(/^(?!.*cut-off)[^]*LIVEKIT_API_SECRET is incomplete/);
+  });
+
   it('never includes secret values in the error message', () => {
     try {
       validateEnv({

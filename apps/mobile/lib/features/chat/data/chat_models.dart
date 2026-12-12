@@ -285,6 +285,18 @@ final class ReadUpdatedEvent extends ChatServerEvent {
   final int lastReadSeq;
 }
 
+/// `notification:new`, or this device changed its notifications itself: the
+/// notification centre and its badge load the latest state from the server.
+final class NotificationsChangedEvent extends ChatServerEvent {
+  const NotificationsChangedEvent();
+}
+
+/// `bookings:changed`: another student changed one of my learning requests or
+/// sessions (sent, withdrew, answered, moved, cancelled or completed it).
+final class BookingsChangedEvent extends ChatServerEvent {
+  const BookingsChangedEvent();
+}
+
 /// `chat:error`: sent just before the server closes the socket
 /// (ACCESS_TOKEN_EXPIRED or SESSION_REVOKED).
 final class ChatErrorEvent extends ChatServerEvent {

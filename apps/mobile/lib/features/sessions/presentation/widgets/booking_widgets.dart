@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_time_format.dart';
+import '../../../../shared/widgets/student_avatar.dart';
 import '../../../learning_requests/data/learning_request_models.dart';
 import '../../data/session_models.dart';
 
@@ -71,6 +72,13 @@ BookingStatusChip requestStatusChip(LearningRequest request) {
 }
 
 BookingStatusChip sessionStatusChip(LearningSession session) {
+  final waiting = session.waitingLabel;
+  if (waiting != null) {
+    return BookingStatusChip(
+      label: waiting,
+      tone: session.dispute == null ? ChipTone.warning : ChipTone.negative,
+    );
+  }
   if (session.needsCompletion) {
     return const BookingStatusChip(
       label: 'Ended – mark completed',
@@ -112,14 +120,10 @@ class ParticipantTile extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: ListTile(
         key: Key('participant.${participant.userId}'),
-        leading: CircleAvatar(
-          backgroundColor: scheme.primaryContainer,
-          child: Text(
-            participant.displayName.isEmpty
-                ? '?'
-                : participant.displayName.characters.first.toUpperCase(),
-            style: TextStyle(color: scheme.onPrimaryContainer),
-          ),
+        leading: StudentAvatar(
+          name: participant.displayName,
+          imageUrl: participant.avatarUrl,
+          radius: 20,
         ),
         title: Text(participant.displayName),
         subtitle: subtitle.isEmpty ? null : Text(subtitle),
@@ -316,6 +320,8 @@ Future<String?> askOptionalReason(
   required String confirmLabel,
   required Key fieldKey,
   required Key confirmKey,
+  String label = 'Reason (optional)',
+  int maxLength = 300,
 }) => showDialog<String>(
   context: context,
   builder: (context) => _ReasonDialog(
@@ -324,6 +330,8 @@ Future<String?> askOptionalReason(
     confirmLabel: confirmLabel,
     fieldKey: fieldKey,
     confirmKey: confirmKey,
+    label: label,
+    maxLength: maxLength,
   ),
 );
 
@@ -336,6 +344,8 @@ class _ReasonDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.fieldKey,
     required this.confirmKey,
+    required this.label,
+    required this.maxLength,
   });
 
   final String title;
@@ -343,6 +353,8 @@ class _ReasonDialog extends StatefulWidget {
   final String confirmLabel;
   final Key fieldKey;
   final Key confirmKey;
+  final String label;
+  final int maxLength;
 
   @override
   State<_ReasonDialog> createState() => _ReasonDialogState();
@@ -372,11 +384,11 @@ class _ReasonDialogState extends State<_ReasonDialog> {
             TextField(
               key: widget.fieldKey,
               controller: _controller,
-              maxLength: 300,
+              maxLength: widget.maxLength,
               minLines: 1,
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Reason (optional)'),
+              decoration: InputDecoration(labelText: widget.label),
             ),
           ],
         ),

@@ -13,7 +13,7 @@
 ```
 
 - The **backend is the only component that talks to the database.** Mobile and admin clients only call the API.
-- Mobile and admin share the **same API**; admin-only endpoints are protected by role guards.
+- Mobile and admin share the **same API**; admin-only endpoints are protected by a role guard (see [Roles and admin endpoints](#roles-and-admin-endpoints-phase-122)).
 - No secrets live in the mobile app. Anything shipped in an app binary can be extracted.
 
 ## Responsibilities
@@ -24,7 +24,7 @@
 | **apps/backend** | Authentication, authorization, validation, business rules, real-time chat, background jobs, API documentation. |
 | **PostgreSQL** | Permanent storage. Schema defined in `apps/backend/prisma/schema.prisma`; changes applied through Prisma migrations. |
 | **apps/admin** | Staff dashboard: universities and email domains, student management, skill moderation, reports, analytics. |
-| **Redis + BullMQ** | Queue for slow or scheduled work (emails, reminders, push notifications) so API requests return quickly. |
+| **Redis + BullMQ** | Queue for scheduled and slow work (session reminders, push notifications) so API requests return quickly. Optional in development. |
 
 ## Backend request flow
 
@@ -57,7 +57,7 @@ apps/backend/
 │   ├── app.setup.ts           Shared HTTP setup: /api/v1 prefix, helmet, CORS, ValidationPipe, Swagger
 │   ├── config/env.validation.ts  Zod schema; the app refuses to start on invalid config
 │   ├── common/
-│   │   ├── decorators/        @Public(), @CurrentUser()
+│   │   ├── decorators/        @Public(), @CurrentUser(), @Roles()
 │   │   ├── dto/               ErrorResponseDto (Swagger), text clean-up transforms
 │   │   ├── filters/           Consistent JSON errors with optional `code`
 │   │   ├── middleware/        One log line per request
@@ -74,7 +74,10 @@ apps/backend/
 │   │   ├── discovery/         Phase 7: student search + ranked matching (matching.ts explains the scoring)
 │   │   ├── learning-requests/ Phase 8: send / list / accept (books the session) / reject / cancel
 │   │   ├── sessions/          Phase 8: sessions, reschedule proposals, cancel, complete; shared booking rules
-│   │   └── users/ sessions/ chat/ reviews/ notifications/ admin/   placeholders
+│   │   ├── notifications/     Phase 10: notifications, reminders, background jobs, push (see NOTIFICATIONS.md)
+│   │   ├── credits/           Phase 11: learning credits, active after the launch (see phase-11/CREDITS.md)
+│   │   ├── reviews/           Phase 11: reviews, active after the launch (see phase-11/REVIEWS.md)
+│   │   └── users/ admin/      placeholders
 │   └── generated/prisma/      Generated Prisma client (git-ignored)
 ├── test/
 │   ├── health.e2e-spec.ts     API foundation tests
@@ -295,7 +298,9 @@ Because accounts are deactivated rather than deleted, these future history table
 | `auth.controller.ts` + `dto/` | The 10 HTTP endpoints, input validation, Swagger docs |
 | `auth.service.ts` | The flows: register, verify email, resend, login, refresh, logout, forgot/reset password, me |
 | `access-token.service.ts` | Signs and verifies JWT access tokens |
-| `session.service.ts` | Refresh tokens: create, rotate, detect reuse, revoke; checks a session is still active |
+| `session.service.ts` | Refresh tokens: create, rotate, detect reuse, revoke; checks a session is still active; enforces the admins' 8-hour end |
+| `session-policy.ts` | Session lifetimes by role (students as configured; admins 10 minutes and a fixed 8-hour end) |
+| `web/` | Admin dashboard sign-in: `web-auth.controller.ts` (`/auth/web/login`, `refresh`, `logout`), `web-request.guard.ts` (Origin and header check), `refresh-cookie.ts` (the HttpOnly cookie) |
 | `one-time-token.service.ts` | Single-use emailed tokens (verification, reset) |
 | `jwt-auth.guard.ts` | Global guard: every endpoint needs a valid access token unless marked `@Public()` |
 | `rate-limit.ts` | Per-IP and per-email rate limits for chosen endpoints |
@@ -309,8 +314,8 @@ Shared helpers: `common/security/password-hash.ts` (Argon2id), `common/security/
 | | Access token | Refresh token |
 |---|---|---|
 | What it is | A signed JWT (HS256) | 32 random bytes (43 URL-safe characters) |
-| Lifetime | 15 minutes (`JWT_ACCESS_TTL_SECONDS`) | 30 days, renewed on each refresh (`REFRESH_TOKEN_TTL_DAYS`) |
-| Sent as | `Authorization: Bearer <token>` on every request | Only to `POST /auth/refresh` and `/auth/logout` |
+| Lifetime | 15 minutes (`JWT_ACCESS_TTL_SECONDS`); **admins 10 minutes** | 30 days, renewed on each refresh (`REFRESH_TOKEN_TTL_DAYS`); **admins: fixed end 8 hours after sign-in** |
+| Sent as | `Authorization: Bearer <token>` on every request | Phone app: only to `POST /auth/refresh` and `/auth/logout`. Admin dashboard: only in an HttpOnly cookie to `/auth/web/*` |
 | Stored on the server | Not at all (verified by signature) | Only its SHA-256 hash, in `refresh_tokens` |
 | Contains | `sub` (user id), `sid` (session id), `typ: "access"`, `iss`, `aud`, `iat`, `exp`. **No email, name or password**, because anyone can read a JWT's contents. | Nothing readable |
 
@@ -331,6 +336,23 @@ Verification pins the algorithm (`HS256`), issuer and audience, which blocks for
 
 - **Rotation:** every refresh token works exactly once. The "mark as used" update only succeeds if the token is still unused, so two parallel requests can't both use it. The loser is treated as reuse. **The mobile app must therefore never refresh in parallel.** Phase 4 will make refreshes "single-flight".
 - **Instant logout:** besides checking the JWT, the guard checks that session `sid` still has an active refresh token and that the account is active and verified. Logout, logout-all, password reset and suspension take effect on the very next request, without waiting for the access token to expire.
+
+### Administrators: shorter sessions and web sign-in (Phase 12.4F-1)
+
+Details: [phase-12/ADMIN_WEB_AUTH.md](phase-12/ADMIN_WEB_AUTH.md).
+
+- **Every admin session**, on the web or through the phone app's routes, has 10-minute access tokens and
+  ends 8 hours after it started (the `created_at` of its first refresh token), however often it's
+  refreshed. Checked on every refresh, on every route. Students are unchanged.
+- **Admin dashboard sign-in:** `POST /api/v1/auth/web/login`, `/refresh`, `/logout`.
+  - **Admins only:** a student is refused before any session exists.
+  - **Tokens:** the access token is in the body; the refresh token is only in the
+    `__Secure-skillsphere_admin_refresh` cookie (`HttpOnly; Secure; SameSite=Strict;
+    Path=/api/v1/auth/web`, no `Domain`).
+  - **Only from the dashboard:** all three routes require an `Origin` exactly in `CORS_ORIGINS` and
+    `X-SkillSphere-Web: 1`.
+  - **No caching:** every answer has `Cache-Control: no-store`.
+  - **Former admins:** a web refresh by an account that is no longer an admin ends that session.
 
 ### Registration and email verification
 
@@ -393,6 +415,8 @@ A blocked request gets `429` with `code: RATE_LIMITED`. Unknown emails are limit
 | 401 | `INVALID_REFRESH_TOKEN` / `REFRESH_TOKEN_REUSED` | Log in again |
 | 403 | `EMAIL_NOT_VERIFIED` | Offer "resend verification email" |
 | 403 | `ACCOUNT_SUSPENDED` / `ACCOUNT_DEACTIVATED` | Explain and stop |
+| 403 | `ROLE_NOT_ALLOWED` | Signed in, but the endpoint needs another role (admin endpoints); also admin web sign-in by a non-admin |
+| 403 | `ORIGIN_NOT_ALLOWED` / `WEB_HEADER_REQUIRED` | Admin web sign-in called from somewhere other than the admin dashboard |
 | 429 | `RATE_LIMITED` | Wait and retry |
 
 ### Email delivery
@@ -403,11 +427,52 @@ A blocked request gets `429` with `code: RATE_LIMITED`. Unknown emails are limit
 
 **Outside production, config validation refuses any `SMTP_HOST` other than localhost, so development can never email real people.** Logs show only the subject and a masked address (`d***@student.northbridge.example`), never email bodies, because those contain tokens.
 
+### Roles and admin endpoints (Phase 12.2)
+
+Every account has a role in the database: `STUDENT` or `ADMIN`. Registration always creates
+students (unknown fields such as `role` are refused), and no endpoint changes a role.
+
+Three global guards run on every HTTP request, in this order:
+
+| Guard | Checks |
+| --- | --- |
+| `ThrottlerGuard` | Rate limits |
+| `JwtAuthGuard` | Valid access token, session not ended, account `ACTIVE` and verified. Sets `request.user` with the role **read from the database**, not from the token |
+| `RolesGuard` (`src/common/guards/roles.guard.ts`) | `@Roles()` on the endpoint or controller, and `ADMIN` for every path under `/api/v1/admin` |
+
+- **`@Roles('ADMIN')`** (`src/common/decorators/roles.decorator.ts`) limits an endpoint or a whole
+  controller to these roles. A signed-in caller with another role gets `403 ROLE_NOT_ALLOWED`; a
+  signed-out one still gets the normal `401`.
+- **Endpoints without `@Roles()`** behave as before.
+- **Because the role is read on every request,** a changed role, a suspension or a logout counts
+  on the next request, also with an access token that was issued earlier.
+- **`@Public()` together with `@Roles()`** is refused with `500`, so a misconfigured endpoint
+  is never open.
+
+**Rules for admin endpoints** (`src/modules/admin`):
+
+1. Declare every admin controller with `@AdminController('<path>')` instead of `@Controller()`.
+   It puts the controller under `/api/v1/admin/<path>` and requires `ADMIN` for all its endpoints.
+2. List it in `AdminModule`. A test checks that every controller there requires `ADMIN`.
+3. Never use `@Public()` on an admin endpoint, and don't override the role on single endpoints.
+4. A forgotten decorator is still caught: everything under `/api/v1/admin` requires `ADMIN`.
+5. Check permissions for the action itself in the service too (for example "this dispute is still
+   open"), and test every admin endpoint with a student, a signed-out caller and an admin.
+
+Tests: `src/modules/admin/admin-authorization.spec.ts` (guards and HTTP, no database) and
+`test/admin-authorization.e2e-spec.ts` (the whole app on the test database: roles and statuses
+changed in PostgreSQL between requests, logout, registration). Both use test-only admin routes
+that exist only in the test files.
+
+**Before testing with admin accounts:** the admin account in `skillsphere_dev` still has an old
+shared seed password. Change it first (through the password-reset flow), and
+never reuse it. In `skillsphere_test` it was already changed.
+
 ### Known limitations (planned)
 
-- Emails are sent inside the request (not awaited). Phase 10 moves them to a BullMQ queue with retries.
+- Emails are sent inside the request (not awaited), without retries. They could later use the BullMQ queue.
 - Rate-limit counters are per server process (see above).
-- Expired and used tokens are kept. A clean-up job comes in Phase 10.
+- Expired and used tokens are kept; there is no clean-up job yet.
 - No "list my sessions/devices" endpoint yet. The data (`user_agent`, `ip_address`, `family_id`) is already stored.
 
 ## Mobile app foundation (Phase 4)
@@ -622,10 +687,19 @@ No database change was needed: the Phase 2 tables `profiles`, `skill_categories`
 | Endpoint | Rule |
 |---|---|
 | `GET /profiles/me` | Your full profile: everything below plus email, legal names (`fullName`, `firstName`, `lastName`), `isDiscoverable`, `updatedAt`, and your university id. |
-| `PATCH /profiles/me` | Writes go to the profile of the user id **in the access token**. The DTO is a strict allowlist (unknown fields → 400) and the service copies only allow-listed fields into the database update, so mass assignment is impossible even if validation were bypassed. `avatarUrl` stays read-only until file uploads exist. |
+| `PATCH /profiles/me` | Writes go to the profile of the user id **in the access token**. The DTO is a strict allowlist (unknown fields → 400) and the service copies only allow-listed fields into the database update, so mass assignment is impossible even if validation were bypassed. `avatarUrl` can't be set here. |
+| `PUT /profiles/me/avatar`, `DELETE /profiles/me/avatar` | Only the caller's own picture. See [Profile pictures](#profile-pictures). |
 | `GET /profiles/:userId` | Public fields only: `userId`, `displayName`, `headline`, `bio`, `avatarUrl`, `fieldOfStudy`, `studyLevel`, `yearOfStudy`, `timezone`, `languages`, `memberSince`, university name/short name, listings of active skills. The response is built field by field, so a new private column can't leak by accident. Hidden (`isDiscoverable = false`), unverified, suspended, deactivated and unknown accounts return the **same** `404 PROFILE_NOT_FOUND`, so the endpoint can't be used to probe which accounts exist. You can always preview your own profile. |
 | `GET /skills/categories`, `GET /skills` | Read-only catalogue. Only active skills in active categories. Search is a case-insensitive "contains" on the name; `%`, `_` and `\` are escaped so they match literally. Pages of 1–50 (default 20), sorted by name. |
 | `GET/POST/PATCH/DELETE /skills/me…` | Only the caller's own listings. Someone else's listing id → `404 LISTING_NOT_FOUND` (same as missing; ids of other people's data are never confirmed). `PATCH` changes only `level` and `description`. `DELETE` removes only the listing, never the catalogue skill. |
+
+### Profile pictures
+
+- The request body of `PUT` is the picture itself: JPEG, PNG or WebP, at most 5 MB. The server decodes it (`sharp`), so the file's content counts, not its name. It is saved as a new 512 × 512 JPEG without hidden data such as the place the photo was taken.
+- Files are in `apps/backend/uploads/<database name>/avatars` (not in Git). PostgreSQL only stores the address, `profiles.avatar_url`. **Back up this folder together with the database.**
+- Order: save the new file, update the profile, delete the old file. If a step fails, the previous picture stays. Demo portraits (`/media/portraits/`) are never deleted.
+- Pictures are public under `/media/avatars/`, with names that can't be guessed.
+- `AvatarStorage` is the only class that knows where the files are. Replace it to use online storage.
 
 **Validation highlights**
 - Names use the registration rules.
@@ -809,7 +883,7 @@ Every transition is a **conditional update** (`… WHERE id = ? AND status = 'PE
 - **Home:** shows the next session and the number of new received requests, plus links to My sessions and Learning requests.
 - **State:** `BookingActions` performs each action and then invalidates every request and session list, detail and home summary provider. Paged lists reuse Phase 7's `PagedListController`.
 - **Session expiry:** handled by the existing API client.
-- **Other participant's view:** they see changes when their screens load or are pulled to refresh; push notifications come in Phase 10.
+- **Other participant's view:** they get a notification (see [NOTIFICATIONS.md](NOTIFICATIONS.md)); the Home cards update live, and lists show changes when they load or are pulled to refresh.
 
 ## Real-time chat (Phase 9)
 
@@ -868,13 +942,13 @@ rate limit (per user) → clientMessageId seen before? → return stored (duplic
 | Backend API | 3000 (`/api/v1`, docs at `/api/docs`) |
 | Admin dashboard | 3001 |
 | PostgreSQL | 5432 |
-| Redis-compatible server | 6379 (from Phase 10) |
+| Redis | 6379 |
 
 ## External services (later phases)
 
 | Feature | Development | Production |
 |---|---|---|
 | Email | Local SMTP catcher (Mailpit) | Transactional email provider |
-| Push notifications | In-app only | Firebase Cloud Messaging |
+| Push notifications | In-app only, or your own Firebase project | Firebase Cloud Messaging |
 | File uploads | Local disk (`apps/backend/uploads`, git-ignored) | Object storage (S3/R2/Cloudinary) |
 | Video sessions | Meeting link field | Optional embedded video provider |

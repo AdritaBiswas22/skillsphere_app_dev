@@ -320,7 +320,7 @@ describe('Chat (e2e, isolated test database)', () => {
   });
 
   it('runs against the isolated test database', () => {
-    expect(databaseName(testUrl)).toBe('skillsphere_test');
+    expect(databaseName(testUrl)).toBe(TEST_DATABASE_NAME);
   });
 
   // ─────────────────────────────── authentication ───────────────────────────────

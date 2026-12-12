@@ -10,6 +10,8 @@ import '../../../core/utils/date_time_format.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../chat/presentation/widgets/chat_widgets.dart';
+import '../../credits/data/credit_models.dart';
+import '../../credits/presentation/widgets/credit_widgets.dart';
 import '../../profile/presentation/widgets/profile_widgets.dart';
 import '../../sessions/presentation/widgets/booking_widgets.dart';
 import '../application/booking_providers.dart';
@@ -117,6 +119,14 @@ class _Details extends ConsumerWidget {
                 label: 'Duration',
                 value: BookingFormat.duration(request.durationMinutes),
               ),
+              if (request.creditCost > 0)
+                InfoRow(
+                  icon: Icons.toll_outlined,
+                  label: request.status == LearningRequestStatus.pending
+                      ? 'Price · reserved when the request is accepted'
+                      : 'Price',
+                  value: formatCredits(request.creditCost),
+                ),
               InfoRow(
                 icon: Icons.public_rounded,
                 label: 'Planned in time zone',
@@ -148,6 +158,8 @@ class _Details extends ConsumerWidget {
                   message: 'The proposed time has passed, so this request can no longer be accepted.',
                 ),
               ],
+              if (request.canCancel && !request.isExpired)
+                NotEnoughCreditsWarning(amount: request.creditCost),
               const SizedBox(height: AppSpacing.lg),
               if (request.canAccept)
                 FilledButton.icon(

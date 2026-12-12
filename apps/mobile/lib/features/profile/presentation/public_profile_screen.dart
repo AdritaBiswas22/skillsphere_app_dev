@@ -10,6 +10,8 @@ import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../chat/presentation/widgets/chat_widgets.dart';
+import '../../learning_requests/application/booking_providers.dart';
+import '../../reviews/presentation/widgets/review_widgets.dart';
 import '../../skills/data/skill_models.dart';
 import '../../skills/presentation/widgets/skill_widgets.dart';
 import '../application/profile_providers.dart';
@@ -34,9 +36,12 @@ class PublicProfileScreen extends ConsumerWidget {
       body: SafeArea(
         child: profile.when(
           data: (value) => RefreshIndicator(
-            onRefresh: () => refreshQuietly(
-              ref.refresh(publicProfileProvider(userId).future),
-            ),
+            onRefresh: () {
+              ref.invalidate(receivedReviewsProvider(userId));
+              return refreshQuietly(
+                ref.refresh(publicProfileProvider(userId).future),
+              );
+            },
             child: _PublicProfileBody(profile: value, isMe: isMe),
           ),
           error: (error, _) =>
@@ -118,6 +123,7 @@ class _PublicProfileBody extends StatelessWidget {
                 listings: profile.skills.learning,
                 emptyText: 'No skills to learn listed yet.',
               ),
+              ReviewsSection(userId: profile.userId),
             ],
           ),
         ),

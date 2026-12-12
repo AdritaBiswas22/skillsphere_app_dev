@@ -263,10 +263,7 @@ void main() {
         goTo: Routes.session(sessionId),
       );
 
-      expect(
-        find.byKey(const Key('sessionDetail.needsCompletion')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('sessionDetail.nextStep')), findsOneWidget);
       expect(find.byKey(const Key('sessionDetail.reschedule')), findsNothing);
       await tapOn(tester, find.byKey(const Key('sessionDetail.complete')));
       await tester.pumpAndSettle();

@@ -20,13 +20,21 @@ export class AccessTokenService {
     this.ttlSeconds = config.get('JWT_ACCESS_TTL_SECONDS', { infer: true });
   }
 
-  sign(userId: string, sessionId: string): Promise<string> {
+  /**
+   * @param ttlSeconds lifetime of this token; the configured one by default.
+   *   Administrators get a shorter one (session-policy.ts).
+   */
+  sign(
+    userId: string,
+    sessionId: string,
+    ttlSeconds = this.ttlSeconds,
+  ): Promise<string> {
     const payload: AccessTokenPayload = {
       sub: userId,
       sid: sessionId,
       typ: 'access',
     };
-    return this.jwt.signAsync(payload);
+    return this.jwt.signAsync(payload, { expiresIn: ttlSeconds });
   }
 
   /** Returns the payload, or throws 401 with ACCESS_TOKEN_EXPIRED / INVALID_ACCESS_TOKEN. */

@@ -16,6 +16,10 @@ import {
 } from '../../../common/dto/text-transforms.js';
 import { LearningSessionStatus } from '../../../generated/prisma/client.js';
 import {
+  DISPUTE_OUTCOMES,
+  type DisputeOutcome,
+} from '../../admin/disputes/dto/disputes.dto.js';
+import {
   BookingSkillDto,
   ParticipantDto,
   SessionTimeDto,
@@ -79,12 +83,64 @@ export class CancelSessionDto {
   reason?: string | null;
 }
 
+/** `PATCH /sessions/:id/dispute`. */
+export class ReportProblemDto {
+  @ApiPropertyOptional({
+    maxLength: 500,
+    nullable: true,
+    example: 'Nobody came to the call.',
+    description: 'Only you and the administrators can read it.',
+  })
+  @IsOptional()
+  @MultiLineOrNull()
+  @IsString()
+  @MaxLength(500)
+  @Matches(NO_CONTROL_CHARS_EXCEPT_NEWLINE, {
+    message: 'reason contains invalid characters',
+  })
+  reason?: string | null;
+}
+
 // ─────────────────────────────── Responses ───────────────────────────────
+
+/** Where the credits of a session go. */
+export class CreditSplitDto {
+  @ApiProperty({ example: 0.5 }) toLearner!: number;
+  @ApiProperty({ example: 0.5 }) toTeacher!: number;
+}
+
+/** The SkillSphere team's decision, as both participants see it. */
+export class SessionDisputeDecisionDto {
+  @ApiProperty({ enum: DISPUTE_OUTCOMES }) outcome!: DisputeOutcome;
+  @ApiProperty({ format: 'date-time' }) decidedAt!: Date;
+  @ApiProperty({ description: 'The explanation for both participants.' })
+  note!: string;
+}
+
+export class DisputeDto {
+  @ApiProperty() reportedByMe!: boolean;
+  @ApiProperty({ format: 'date-time' }) reportedAt!: Date;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Only for the participant who wrote it.',
+  })
+  reason!: string | null;
+  @ApiProperty({
+    type: SessionDisputeDecisionDto,
+    nullable: true,
+    description:
+      'Null until the SkillSphere team decides. Never says which administrator decided.',
+  })
+  decision!: SessionDisputeDecisionDto | null;
+}
 
 export class RescheduleProposalViewDto {
   @ApiProperty({ format: 'date-time' }) startsAt!: Date;
   @ApiProperty({ format: 'date-time' }) endsAt!: Date;
   @ApiProperty() durationMinutes!: number;
+  @ApiProperty({ description: 'Price at this time. 0 = free.' })
+  creditCost!: number;
   @ApiProperty() timezone!: string;
   @ApiProperty({ format: 'uuid' }) proposedBy!: string;
   @ApiProperty({
@@ -109,6 +165,22 @@ export class SessionDto {
   @ApiProperty({ format: 'date-time', description: 'UTC' }) startsAt!: Date;
   @ApiProperty({ format: 'date-time', description: 'UTC' }) endsAt!: Date;
   @ApiProperty() durationMinutes!: number;
+  @ApiProperty({ description: 'Price in learning credits. 0 = free.' })
+  creditCost!: number;
+  @ApiProperty({
+    type: CreditSplitDto,
+    nullable: true,
+    description:
+      'Who got the credits. Only for completed and cancelled sessions that were not free.',
+  })
+  settlement!: CreditSplitDto | null;
+  @ApiProperty({
+    type: CreditSplitDto,
+    nullable: true,
+    description:
+      'Who would get the credits if you cancelled now. Empty if you cannot, or if the session is free.',
+  })
+  ifCancelledNow!: CreditSplitDto | null;
   @ApiProperty({
     example: 'Europe/London',
     description: 'Zone the time was agreed in.',
@@ -125,6 +197,19 @@ export class SessionDto {
   @ApiProperty({ nullable: true, type: String, format: 'uuid' }) completedBy!:
     string | null;
   @ApiProperty({ nullable: true, type: Date }) completedAt!: Date | null;
+  @ApiProperty({
+    description:
+      'You confirmed that the session took place. It is completed when both did, or 24 hours after its end.',
+  })
+  confirmedByMe!: boolean;
+  @ApiProperty() confirmedByOther!: boolean;
+  @ApiProperty({
+    type: DisputeDto,
+    nullable: true,
+    description:
+      'A reported problem: the session is not completed and its credits stay held until an administrator decides.',
+  })
+  dispute!: DisputeDto | null;
   @ApiProperty() hasStarted!: boolean;
   @ApiProperty() hasEnded!: boolean;
   @ApiProperty({
@@ -132,6 +217,8 @@ export class SessionDto {
   })
   canCancel!: boolean;
   @ApiProperty() canComplete!: boolean;
+  @ApiProperty() canReportProblem!: boolean;
+  @ApiProperty() canReview!: boolean;
   @ApiProperty() canProposeReschedule!: boolean;
   @ApiProperty() canRespondToProposal!: boolean;
   @ApiProperty() canWithdrawProposal!: boolean;

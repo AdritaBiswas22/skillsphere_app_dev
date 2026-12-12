@@ -1,4 +1,8 @@
-import { Module } from '@nestjs/common';
+import {
+  type MiddlewareConsumer,
+  Module,
+  type NestModule,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import type { Env } from '../../config/env.validation.js';
@@ -10,6 +14,8 @@ import { AuthService } from './auth.service.js';
 import { JwtAuthGuard } from './jwt-auth.guard.js';
 import { OneTimeTokenService } from './one-time-token.service.js';
 import { SessionService } from './session.service.js';
+import { noStore, WebAuthController } from './web/web-auth.controller.js';
+import { WebRequestGuard } from './web/web-request.guard.js';
 
 @Module({
   imports: [
@@ -34,16 +40,23 @@ import { SessionService } from './session.service.js';
       },
     }),
   ],
-  controllers: [AuthController],
+  // WebAuthController: the admin dashboard's cookie-based sign-in (auth/web).
+  controllers: [AuthController, WebAuthController],
   providers: [
     AuthService,
     AccessTokenService,
     SessionService,
     OneTimeTokenService,
     JwtAuthGuard,
+    WebRequestGuard,
   ],
   // AccessTokenService + SessionService: the chat gateway authenticates socket
   // handshakes with exactly the same checks as JwtAuthGuard.
   exports: [JwtAuthGuard, AccessTokenService, SessionService],
 })
-export class AuthModule {}
+export class AuthModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    // Admin web sign-in answers are never cached, refusals included.
+    consumer.apply(noStore).forRoutes(WebAuthController);
+  }
+}

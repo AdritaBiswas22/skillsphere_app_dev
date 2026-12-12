@@ -124,3 +124,11 @@ final currentUserIdProvider = Provider<String?>(
     _ => null,
   },
 );
+
+/// Whether the signed-in account is an admin (role from the server).
+final currentUserIsAdminProvider = Provider<bool>(
+  (ref) => switch (ref.watch(authControllerProvider)) {
+    Authenticated(:final user) => user.role == 'ADMIN',
+    _ => false,
+  },
+);

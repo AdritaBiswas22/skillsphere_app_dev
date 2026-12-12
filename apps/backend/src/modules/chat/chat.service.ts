@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { NotificationEvents } from '../notifications/notification-events.js';
 import { isUniqueViolation } from '../sessions/booking-db.js';
 import { chatPartners } from './chat-eligibility.js';
 import { ChatNotifier } from './chat-notifier.js';
@@ -109,6 +110,7 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifier: ChatNotifier,
+    private readonly events: NotificationEvents,
     @Inject(CHAT_LIMITS) private readonly limits: ChatLimits,
   ) {
     this.sendLimiter = new SlidingWindowLimiter(
@@ -325,7 +327,18 @@ export class ChatService {
     }
 
     // Only reached after COMMIT: a failed or rolled-back send (and a duplicate,
-    // which returned above) pushes nothing.
+    // which returned above) pushes nothing. The notification comes first, so a
+    // student who reads the message at once also marks it as read.
+    await Promise.all([
+      this.events.chatMessage({
+        conversationId: conv.id,
+        senderId: me,
+        recipientId: other,
+        body: stored.message.body,
+        createdAt: stored.message.createdAt,
+      }),
+      this.events.chatRead(me, conv.id), // Answering means I have read the chat.
+    ]);
     this.pushNewMessage(conv, me, other, stored, origin);
     const marks = watermarksFor({ ...conv, ...stored.conversation }, me);
     // The send moved my watermark to my new message (always forward: its
@@ -362,6 +375,9 @@ export class ChatService {
     let state: { lastSeq: number; lastReadSeq: number };
     if (moved.length > 0) {
       state = moved[0];
+      if (state.lastReadSeq === state.lastSeq) {
+        await this.events.chatRead(me, conversationId);
+      }
       this.pushReadUpdated(conv, me, state.lastReadSeq, origin);
     } else {
       const fresh = await this.findParticipantConversation(me, conversationId);

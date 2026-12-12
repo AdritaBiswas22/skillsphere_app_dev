@@ -1,4 +1,6 @@
 import type { Prisma } from '../../generated/prisma/client.js';
+import { ifLaunched } from '../credits/launch.js';
+import { creditPrice } from '../credits/price.js';
 import { durationMinutes } from '../sessions/booking-time.js';
 import {
   BOOKING_SKILL_SELECT,
@@ -26,11 +28,12 @@ export const REQUEST_SELECT = {
   requester: { select: PARTICIPANT_SELECT },
   recipient: { select: PARTICIPANT_SELECT },
   session: { select: { id: true } },
+  ...ifLaunched({ usesCredits: true }),
 } as const satisfies Prisma.LearningRequestSelect;
 
 export type RequestRow = Prisma.LearningRequestGetPayload<{
   select: typeof REQUEST_SELECT;
-}>;
+}> & { usesCredits?: boolean };
 
 /** The request as seen by one of its two participants, with the actions they may take. */
 export function toRequestDto(
@@ -52,6 +55,12 @@ export function toRequestDto(
     proposedStartsAt: row.proposedStartsAt,
     proposedEndsAt: row.proposedEndsAt,
     durationMinutes: durationMinutes(row.proposedStartsAt, row.proposedEndsAt),
+    creditCost: row.usesCredits
+      ? creditPrice({
+          startsAt: row.proposedStartsAt,
+          endsAt: row.proposedEndsAt,
+        })
+      : 0,
     timezone: row.timezone,
     location: row.location,
     responseMessage: row.responseMessage,

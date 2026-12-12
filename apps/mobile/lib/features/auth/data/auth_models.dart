@@ -45,6 +45,7 @@ class AuthUser {
     required this.status,
     this.fullName,
     this.displayName,
+    this.avatarUrl,
     this.universityName,
   });
 
@@ -58,6 +59,7 @@ class AuthUser {
       status: _required<String>(json, 'status'),
       fullName: profile is Map ? profile['fullName'] as String? : null,
       displayName: profile is Map ? profile['displayName'] as String? : null,
+      avatarUrl: profile is Map ? profile['avatarUrl'] as String? : null,
       universityName: university is Map ? university['name'] as String? : null,
     );
   }
@@ -72,6 +74,7 @@ class AuthUser {
   final String status;
   final String? fullName;
   final String? displayName;
+  final String? avatarUrl;
   final String? universityName;
 
   /// Best name to greet the user with.

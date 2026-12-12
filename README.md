@@ -4,7 +4,7 @@
 
 > 🚧 Work in progress — CSE 464 Mobile App Development project, East Delta University, Fall 2026.
 
-Students list the skills they can teach and the skills they want to learn, discover matching students across universities, send learning requests that book sessions, and chat in real time. Learning credits, reviews, push notifications and an admin dashboard are planned for later phases (see [Features and project phases](#features-and-project-phases)).
+Students list the skills they can teach and the skills they want to learn, discover matching students across universities, send learning requests that book sessions, and chat in real time, with notifications along the way. Learning credits, reviews and an admin dashboard are planned for later phases (see [Features and project phases](#features-and-project-phases)).
 
 ## Features and project phases
 
@@ -19,7 +19,7 @@ Students list the skills they can teach and the skills they want to learn, disco
 | 7 | ✅ Done | Student discovery: search, filters and suggested matches with plain-language reasons |
 | 8 | ✅ Done | Learning requests and sessions: request, accept-and-book, decline, cancel, reschedule, complete; no double-booking |
 | 9 | ✅ Done | Real-time chat: REST + Socket.IO, live delivery, read receipts (Sent / Seen), unread badges, reconnect catch-up |
-| 10 | Planned | Notifications, Redis, BullMQ |
+| 10 | ✅ Done | Notification centre, unread badge and live updates; session reminders (Redis + BullMQ); push notifications, once a Firebase project is added |
 | 11 | Planned | Reviews and learning credits |
 | 12 | Planned | Admin dashboard |
 | 13 | Planned | Testing and security hardening |
@@ -49,7 +49,7 @@ Flutter app ──HTTPS REST (/api/v1)──▶ NestJS API ──Prisma──▶
                                           └──SMTP──▶ Mailpit (local email, development only)
 ```
 
-- **Backend:** feature modules (auth, profiles, skills, discovery, learning requests, sessions, chat). Global JWT guard, rate limiting, validation and one error format.
+- **Backend:** feature modules (auth, profiles, skills, discovery, learning requests, sessions, chat, notifications). Global JWT guard, rate limiting, validation and one error format.
 - **Mobile:** feature-first structure with Riverpod state, GoRouter navigation and a Dio client with automatic token refresh.
 - **Details:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -60,9 +60,9 @@ Flutter app ──HTTPS REST (/api/v1)──▶ NestJS API ──Prisma──▶
 | Mobile | Flutter 3.50, Dart 3.14, Riverpod 3, GoRouter 18, Dio 5, flutter_secure_storage 11, material_ui, socket_io_client |
 | Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO |
 | Local email testing | Mailpit (local inbox, development only) |
-| Background jobs | Redis-compatible server + BullMQ (planned, Phase 10) |
+| Background jobs | Redis 8 + BullMQ (optional in development) |
 | Admin | Next.js, TypeScript, Tailwind CSS, shadcn/ui (planned, Phase 12) |
-| Notifications | Firebase Cloud Messaging (planned, Phase 10) |
+| Push notifications | Firebase Cloud Messaging (needs your own free Firebase project) |
 
 ## Getting started
 
@@ -116,6 +116,8 @@ All endpoints need `Authorization: Bearer <access token>`. Students can only cha
 |---|---|
 | `GET /api/v1/profiles/me` | Your full profile (including email and legal name) with your skill listings |
 | `PATCH /api/v1/profiles/me` | Update your profile. Send only the fields that change. Allowed: `fullName`, `displayName`, `firstName`, `lastName`, `headline`, `bio`, `fieldOfStudy`, `studyLevel`, `yearOfStudy`, `timezone`, `languages`, `isDiscoverable`. Anything else (email, avatar, university, role …) is rejected with `400`. |
+| `PUT /api/v1/profiles/me/avatar` | Upload or replace your picture. The body is the file itself (JPEG, PNG or WebP, at most 5 MB). Errors: `400 INVALID_IMAGE`, `413 IMAGE_TOO_LARGE`. |
+| `DELETE /api/v1/profiles/me/avatar` | Remove your picture |
 | `GET /api/v1/profiles/:userId` | Another student's **public** profile: display name, headline, bio, studies, time zone, languages, university name and skill listings. Never email, legal names or account details. Hidden, unverified, suspended and unknown accounts all return the same `404 PROFILE_NOT_FOUND`. |
 | `GET /api/v1/skills/categories` | Active skill categories in display order, with their number of active skills |
 | `GET /api/v1/skills?search=&categoryId=&page=&pageSize=` | Search the skill catalogue (case-insensitive name match, optional category, `pageSize` 1–50, default 20) |
@@ -170,6 +172,7 @@ All endpoints need sign-in and act as the signed-in student; participant ids are
 | `PATCH /api/v1/sessions/:id/reschedule/accept` · `/decline` · `/withdraw` | Answer the other person's proposal, or withdraw your own |
 | `PATCH /api/v1/sessions/:id/cancel` | Either participant, optional `reason` (affects both) |
 | `PATCH /api/v1/sessions/:id/complete` | Either participant, after the end time |
+| `POST /api/v1/sessions/:id/video/join` | Enter the video class of a session (see [docs/VIDEO_CLASSES.md](docs/VIDEO_CLASSES.md)) |
 
 **Rules:**
 - **Requests:** pending → accepted / rejected / cancelled, and nothing else.
@@ -199,6 +202,10 @@ Students linked by a pending/accepted learning request or a scheduled/completed 
 - **Limits:** 2,000 characters per message, 20 messages per 10 s, 5 connections per user.
 
 The full protocol is in [docs/CHAT_API.md](docs/CHAT_API.md).
+
+## Notifications API (Phase 10)
+
+Notifications for learning requests, sessions, reminders and chat messages. The endpoints, rules, background jobs and Firebase setup are in [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
 
 ### Demo data
 
@@ -238,6 +245,7 @@ Demo accounts use the password in `SEED_USER_PASSWORD` in `apps/backend/.env`. I
 | `npm run prisma:deploy` | Apply pending migrations (never resets or deletes data) |
 | `npm run prisma:status` | Show the database migration status (read-only) |
 | `npm run db:seed` | Add the demo data (only creates missing rows) |
+| `npm run demo:seed` / `demo:start` / `demo:reset` | Separate demo environment with active students (see [docs/DEMO.md](docs/DEMO.md)) |
 | `npm run prisma:studio` | Browse the database in a web UI |
 
 ## Mobile app (`apps/mobile`)
@@ -261,6 +269,7 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
   - read receipts that update live, an unread badge on Home and a connection banner;
   - missed messages recovered after reconnecting or resuming the app;
   - "Message" buttons on student profiles, learning requests and sessions.
+- **Phase 10:** notifications: a bell with the unread count on Home, and a notification centre that updates live and opens the related request, session or chat.
 
 ```powershell
 cd apps\mobile
@@ -291,6 +300,9 @@ The admin dashboard (Phase 12) gets its own section when it is built.
 - [docs/SETUP.md](docs/SETUP.md) – Windows development environment setup
 - [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md) – roadmap and progress checklist
 - [docs/CHAT_API.md](docs/CHAT_API.md) – chat REST endpoints and Socket.IO protocol
+- [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) – notifications, background jobs and push setup
+- [docs/VIDEO_CLASSES.md](docs/VIDEO_CLASSES.md) – video classes: joining rules, security and settings
+- [docs/DEMO.md](docs/DEMO.md) – demo environment with fictional students
 
 ## Security
 

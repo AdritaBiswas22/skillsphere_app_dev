@@ -1,14 +1,25 @@
+import { fileURLToPath } from 'node:url';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import type { Env } from './config/env.validation.js';
 import { CHAT_SWAGGER_DESCRIPTION } from './modules/chat/chat.docs.js';
+import {
+  AVATARS_PATH,
+  avatarsDirectory,
+} from './modules/profiles/avatar-storage.js';
 
 /** Every route lives under this prefix, e.g. /api/v1/health. */
 export const API_PREFIX = 'api/v1';
 /** Interactive API documentation (Swagger UI). JSON spec at /api/docs-json. */
 export const SWAGGER_PATH = 'api/docs';
+/** Portraits of the fictional demo students: public files in apps/backend/demo/portraits. */
+export const PORTRAITS_PATH = '/media/portraits/';
+const PORTRAITS_DIR = fileURLToPath(
+  new URL('../demo/portraits/', import.meta.url),
+);
 
 /**
  * Applies the HTTP configuration shared by the real server (main.ts) and the
@@ -22,6 +33,15 @@ export function configureApp(app: INestApplication): void {
 
   // 2. Security headers (X-Content-Type-Options, X-Frame-Options, CSP, ...)
   app.use(helmet());
+
+  (app as NestExpressApplication).useStaticAssets(PORTRAITS_DIR, {
+    prefix: PORTRAITS_PATH,
+    index: false,
+  });
+  (app as NestExpressApplication).useStaticAssets(
+    avatarsDirectory(config.get('DATABASE_URL', { infer: true })),
+    { prefix: AVATARS_PATH, index: false },
+  );
 
   // 3. CORS: which browser origins (e.g. the admin dashboard) may call the API.
   //    Mobile apps are not browsers, so CORS does not affect them.

@@ -14,8 +14,12 @@ import { createPgAdapter } from '../../src/prisma/pg-adapter.js';
  * It is created on first use and brought up to date with
  * `prisma migrate deploy` (only the committed migrations, never a reset).
  * skillsphere_dev is only used to run CREATE DATABASE.
+ *
+ * To run the suites on other databases, set E2E_TEST_DATABASE (a name) and
+ * E2E_DEVELOPMENT_DATABASE_URL (used instead of the DATABASE_URL in .env).
  */
-export const TEST_DATABASE_NAME = 'skillsphere_test';
+export const TEST_DATABASE_NAME =
+  process.env.E2E_TEST_DATABASE ?? 'skillsphere_test';
 
 const BACKEND_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -25,6 +29,8 @@ export function databaseName(url: string): string {
 
 /** The development DATABASE_URL from apps/backend/.env (never printed). */
 export function developmentDatabaseUrl(): string {
+  const override = process.env.E2E_DEVELOPMENT_DATABASE_URL;
+  if (override) return override;
   let fromFile: string | undefined;
   try {
     fromFile = parse(readFileSync(`${BACKEND_DIR}.env`)).DATABASE_URL;

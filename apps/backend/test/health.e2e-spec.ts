@@ -1,9 +1,12 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { LAUNCHED } from '../src/modules/credits/launch.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 /**
@@ -24,6 +27,33 @@ describe('SkillSphere API (e2e)', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('serves demo portraits without sign-in, and nothing outside their folder', async () => {
+    const dir = fileURLToPath(new URL('../demo/portraits/', import.meta.url));
+    mkdirSync(dir, { recursive: true });
+    const file = `${dir}e2e-test.jpg`;
+    writeFileSync(file, 'image');
+    try {
+      await request(app.getHttpServer())
+        .get('/media/portraits/e2e-test.jpg')
+        .expect(200)
+        .expect('Content-Type', 'image/jpeg');
+    } finally {
+      rmSync(file);
+    }
+    for (const path of ['missing.jpg', '%2e%2e/%2e%2e/package.json', '']) {
+      await request(app.getHttpServer())
+        .get(`/media/portraits/${path}`)
+        .expect(404);
+    }
+  });
+
+  // The app shows credits only when this endpoint exists.
+  it('has the credit endpoints only after the Phase 11 launch', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/credits')
+      .expect(LAUNCHED ? 401 : 404);
   });
 
   describe('GET /api/v1/health', () => {

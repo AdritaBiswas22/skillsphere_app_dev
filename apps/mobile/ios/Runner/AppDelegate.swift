@@ -12,5 +12,17 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Keeps the display on during a video class (lib/features/video/data/screen_awake.dart).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SkillSphereScreen") {
+      FlutterMethodChannel(name: "skillsphere/screen", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          if call.method == "keepOn" {
+            UIApplication.shared.isIdleTimerDisabled = (call.arguments as? Bool) ?? false
+            result(nil)
+          } else {
+            result(FlutterMethodNotImplemented)
+          }
+        }
+    }
   }
 }

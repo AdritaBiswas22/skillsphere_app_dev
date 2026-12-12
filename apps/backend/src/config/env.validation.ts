@@ -14,6 +14,8 @@ const baseEnvSchema = z.object({
 
   /** Port the HTTP server listens on. */
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /** Network address it listens on, e.g. 127.0.0.1 for this computer only. Empty = all. */
+  LISTEN_HOST: z.string().optional(),
 
   /** PostgreSQL connection string. Secret - lives only in .env. */
   DATABASE_URL: z
@@ -102,6 +104,45 @@ const baseEnvSchema = z.object({
     .default('SkillSphere <no-reply@skillsphere.example>'),
   /** Start of the links in emails, e.g. {base}/verify-email?token=... (the mobile app opens these in Phase 5). */
   EMAIL_LINK_BASE_URL: z.url().default('https://app.skillsphere.example'),
+
+  // ── Notifications ───────────────────────────────────────────────────────────
+
+  /** Redis for background jobs (push notifications, session reminders). Empty = jobs are off. */
+  REDIS_URL: z
+    .string()
+    .refine(
+      (v) => v === '' || /^rediss?:\/\//.test(v),
+      'REDIS_URL must start with redis:// or rediss://',
+    )
+    .optional(),
+  /**
+   * After the Phase 12 launch: at startup and every minute, send dispute
+   * notifications that were lost (e.g. a crash right after a decision). On by
+   * default; the API tests switch it off except where they test it.
+   */
+  NOTIFICATION_CATCH_UP: z.stringbool().default(true),
+  /** Path of the Firebase service-account key (secret file). Empty = push notifications are off. */
+  FIREBASE_SERVICE_ACCOUNT_FILE: z.string().optional(),
+
+  // ── Video classes ───────────────────────────────────────────────────────────
+
+  /** LiveKit project for video classes. All three, or none: empty = video is off. */
+  LIVEKIT_URL: z
+    .string()
+    .refine(
+      (v) => v === '' || v.startsWith('wss://'),
+      'LIVEKIT_URL must start with wss://',
+    )
+    .optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  /** Secret that signs the entry tokens. Never leaves the backend. */
+  LIVEKIT_API_SECRET: z
+    .string()
+    .refine(
+      (v) => v === '' || v.length >= 32,
+      'LIVEKIT_API_SECRET is incomplete (it has at least 32 characters)',
+    )
+    .optional(),
 });
 
 /** Rules that involve more than one variable. */
@@ -118,6 +159,22 @@ export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
       message:
         'outside production SMTP_HOST must be localhost (Mailpit), so no real emails are sent during development',
     });
+  }
+  const livekit = [
+    'LIVEKIT_URL',
+    'LIVEKIT_API_KEY',
+    'LIVEKIT_API_SECRET',
+  ] as const;
+  const missing = livekit.filter((name) => !env[name]);
+  if (missing.length > 0 && missing.length < livekit.length) {
+    for (const name of missing) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message:
+          'is missing. Set all three LIVEKIT values, or leave all three empty',
+      });
+    }
   }
   if (isProduction && env.MAIL_TRANSPORT === 'memory') {
     ctx.addIssue({

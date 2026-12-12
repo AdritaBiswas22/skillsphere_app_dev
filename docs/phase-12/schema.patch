@@ -1,0 +1,172 @@
+diff --git a/apps/backend/prisma/schema.prisma b/apps/backend/prisma/schema.prisma
+--- a/apps/backend/prisma/schema.prisma
++++ b/apps/backend/prisma/schema.prisma
+@@ -196,6 +196,8 @@ model User {
+ 
+   creditTransactions CreditTransaction[]
+   disputedSessions   LearningSession[]   @relation("LearningSessionDisputer")
++  resolvedDisputes   LearningSession[]   @relation("LearningSessionDisputeResolver")
++  adminActions       AdminAuditLog[]
+   writtenReviews     Review[]            @relation("ReviewReviewer")
+   receivedReviews    Review[]            @relation("ReviewReviewee")
+ 
+@@ -433,50 +435,58 @@ model LearningRequest {
+ /// A reschedule is a proposal stored on the row; the agreed time only changes
+ /// when the other participant accepts it.
+ model LearningSession {
+-  id                 String                @id @default(uuid(7)) @db.Uuid
+-  requestId          String                @unique @map("request_id") @db.Uuid
+-  teacherId          String                @map("teacher_id") @db.Uuid
+-  learnerId          String                @map("learner_id") @db.Uuid
+-  skillId            String                @map("skill_id") @db.Uuid
++  id                    String                @id @default(uuid(7)) @db.Uuid
++  requestId             String                @unique @map("request_id") @db.Uuid
++  teacherId             String                @map("teacher_id") @db.Uuid
++  learnerId             String                @map("learner_id") @db.Uuid
++  skillId               String                @map("skill_id") @db.Uuid
+   /// Agreed time, stored in UTC.
+-  startsAt           DateTime              @map("starts_at") @db.Timestamptz(3)
+-  endsAt             DateTime              @map("ends_at") @db.Timestamptz(3)
++  startsAt              DateTime              @map("starts_at") @db.Timestamptz(3)
++  endsAt                DateTime              @map("ends_at") @db.Timestamptz(3)
+   /// IANA time zone the time was agreed in (for display).
+-  timezone           String                @db.VarChar(64)
+-  location           String?               @db.VarChar(200)
+-  status             LearningSessionStatus @default(SCHEDULED)
++  timezone              String                @db.VarChar(64)
++  location              String?               @db.VarChar(200)
++  status                LearningSessionStatus @default(SCHEDULED)
+   /// Open reschedule proposal (all set or all empty).
+-  proposedStartsAt   DateTime?             @map("proposed_starts_at") @db.Timestamptz(3)
+-  proposedEndsAt     DateTime?             @map("proposed_ends_at") @db.Timestamptz(3)
+-  proposedTimezone   String?               @map("proposed_timezone") @db.VarChar(64)
+-  proposedById       String?               @map("proposed_by_id") @db.Uuid
+-  proposedAt         DateTime?             @map("proposed_at") @db.Timestamptz(3)
+-  cancelledById      String?               @map("cancelled_by_id") @db.Uuid
+-  cancelledAt        DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+-  cancellationReason String?               @map("cancellation_reason") @db.VarChar(300)
+-  completedById      String?               @map("completed_by_id") @db.Uuid
+-  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(3)
++  proposedStartsAt      DateTime?             @map("proposed_starts_at") @db.Timestamptz(3)
++  proposedEndsAt        DateTime?             @map("proposed_ends_at") @db.Timestamptz(3)
++  proposedTimezone      String?               @map("proposed_timezone") @db.VarChar(64)
++  proposedById          String?               @map("proposed_by_id") @db.Uuid
++  proposedAt            DateTime?             @map("proposed_at") @db.Timestamptz(3)
++  cancelledById         String?               @map("cancelled_by_id") @db.Uuid
++  cancelledAt           DateTime?             @map("cancelled_at") @db.Timestamptz(3)
++  cancellationReason    String?               @map("cancellation_reason") @db.VarChar(300)
++  completedById         String?               @map("completed_by_id") @db.Uuid
++  completedAt           DateTime?             @map("completed_at") @db.Timestamptz(3)
+   /// 1 credit = 1 hour. 0 = free: its request is from before the Phase 11 launch.
+-  creditCost         Decimal               @default(0) @map("credit_cost") @db.Decimal(10, 3)
+-  learnerConfirmedAt DateTime?             @map("learner_confirmed_at") @db.Timestamptz(3)
+-  teacherConfirmedAt DateTime?             @map("teacher_confirmed_at") @db.Timestamptz(3)
+-  disputedAt         DateTime?             @map("disputed_at") @db.Timestamptz(3)
+-  disputedById       String?               @map("disputed_by_id") @db.Uuid
+-  disputeReason      String?               @map("dispute_reason") @db.VarChar(500)
+-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
++  creditCost            Decimal               @default(0) @map("credit_cost") @db.Decimal(10, 3)
++  learnerConfirmedAt    DateTime?             @map("learner_confirmed_at") @db.Timestamptz(3)
++  teacherConfirmedAt    DateTime?             @map("teacher_confirmed_at") @db.Timestamptz(3)
++  disputedAt            DateTime?             @map("disputed_at") @db.Timestamptz(3)
++  disputedById          String?               @map("disputed_by_id") @db.Uuid
++  disputeReason         String?               @map("dispute_reason") @db.VarChar(500)
++  /// Set once, by an administrator, together with the final status and the
++  /// credits (see docs/phase-12). All four or none.
++  disputeResolvedAt     DateTime?             @map("dispute_resolved_at") @db.Timestamptz(3)
++  disputeResolvedById   String?               @map("dispute_resolved_by_id") @db.Uuid
++  disputeOutcome        DisputeOutcome?       @map("dispute_outcome")
++  /// Shown to both participants.
++  disputeResolutionNote String?               @map("dispute_resolution_note") @db.VarChar(1000)
++  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
++  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+ 
+   /// Composite foreign key: (request_id, learner_id, teacher_id, skill_id) must
+   /// match (id, requester_id, recipient_id, skill_id) of an existing request, so a
+   /// session can never name different people or a different skill than its request.
+-  request     LearningRequest @relation(fields: [requestId, learnerId, teacherId, skillId], references: [id, requesterId, recipientId, skillId], onDelete: Restrict, onUpdate: Restrict, map: "learning_sessions_request_fkey")
+-  teacher     User            @relation("LearningSessionTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+-  learner     User            @relation("LearningSessionLearner", fields: [learnerId], references: [id], onDelete: Restrict)
+-  skill       Skill           @relation(fields: [skillId], references: [id], onDelete: Restrict)
+-  proposedBy  User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+-  cancelledBy User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+-  completedBy User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+-  disputedBy  User?           @relation("LearningSessionDisputer", fields: [disputedById], references: [id], onDelete: Restrict)
++  request           LearningRequest @relation(fields: [requestId, learnerId, teacherId, skillId], references: [id, requesterId, recipientId, skillId], onDelete: Restrict, onUpdate: Restrict, map: "learning_sessions_request_fkey")
++  teacher           User            @relation("LearningSessionTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
++  learner           User            @relation("LearningSessionLearner", fields: [learnerId], references: [id], onDelete: Restrict)
++  skill             Skill           @relation(fields: [skillId], references: [id], onDelete: Restrict)
++  proposedBy        User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
++  cancelledBy       User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
++  completedBy       User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
++  disputedBy        User?           @relation("LearningSessionDisputer", fields: [disputedById], references: [id], onDelete: Restrict)
++  disputeResolvedBy User?           @relation("LearningSessionDisputeResolver", fields: [disputeResolvedById], references: [id], onDelete: Restrict)
+ 
+   creditTransactions CreditTransaction[]
+   reviews            Review[]
+@@ -488,6 +498,8 @@ model LearningSession {
+   @@index([teacherId, startsAt])
+   @@index([learnerId, startsAt])
+   @@index([status, startsAt])
++  /// The administrators' list of open disputes.
++  @@index([disputedAt], where: raw("disputed_at IS NOT NULL AND dispute_resolved_at IS NULL"), map: "learning_sessions_open_disputes_idx")
+   @@map("learning_sessions")
+ }
+ 
+@@ -572,6 +584,7 @@ enum NotificationType {
+   SESSION_RESCHEDULE
+   SESSION_COMPLETION
+   SESSION_DISPUTE
++  SESSION_DISPUTE_RESOLVED
+ 
+   @@map("notification_type")
+ }
+@@ -693,3 +706,47 @@ model Review {
+   @@index([revieweeId, createdAt])
+   @@map("reviews")
+ }
++
++// ─────────────────────────────────────────────────────────────────────────────
++// Phase 12: administration
++// ─────────────────────────────────────────────────────────────────────────────
++
++/// How an administrator decided a dispute.
++enum DisputeOutcome {
++  /// Everything back to the learner; the session is CANCELLED.
++  LEARNER_REFUNDED
++  /// Half to each; the session is COMPLETED.
++  SPLIT
++  /// Everything to the teacher; the session is COMPLETED.
++  TEACHER_PAID
++
++  @@map("dispute_outcome")
++}
++
++/// Kinds of administrative actions in the audit log.
++enum AdminAction {
++  DISPUTE_RESOLVED
++
++  @@map("admin_action")
++}
++
++/// Permanent record of administrative actions: only administrators write it,
++/// nobody changes or deletes it (database triggers).
++model AdminAuditLog {
++  id        String      @id @default(uuid(7)) @db.Uuid
++  adminId   String      @map("admin_id") @db.Uuid
++  action    AdminAction
++  /// The changed record (for DISPUTE_RESOLVED: the learning session).
++  targetId  String      @map("target_id") @db.Uuid
++  /// A snapshot of the decision. Never secrets.
++  details   Json        @default("{}")
++  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
++
++  admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
++
++  @@unique([targetId], where: raw("action = 'DISPUTE_RESOLVED'"), map: "admin_audit_log_one_dispute_decision_key")
++  @@index([createdAt])
++  @@index([adminId, createdAt])
++  @@index([targetId])
++  @@map("admin_audit_log")
++}

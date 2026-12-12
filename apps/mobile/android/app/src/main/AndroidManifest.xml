@@ -1,6 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to call the SkillSphere API (Flutter's template only adds it to debug builds). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Video classes (Phase 11.5). The app asks for camera and microphone only
+         when the student joins a video class, never at start-up. Because the
+         camera is declared, "Take a photo" for the profile picture asks for it too. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Lets the call use the loudspeaker. Granted without asking. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- Phones without a camera or microphone can still install the app. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- LiveKit declares BLUETOOTH (Android 11 and older) for headsets; without this line
+         Android would treat Bluetooth hardware as required. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <!-- allowBackup/dataExtractionRules: never copy app data (incl. encrypted tokens) to
          cloud backups or other devices; restoring them without their keys breaks secure storage. -->
     <application

@@ -136,6 +136,11 @@ class BookingsRepository {
   Future<LearningSession> completeSession(String id) =>
       _sessionAction(id, 'complete');
 
+  Future<LearningSession> reportProblem(String id, {required String reason}) =>
+      _sessionAction(id, 'dispute', {
+        if (reason.trim().isNotEmpty) 'reason': reason.trim(),
+      });
+
   Future<LearningSession> _sessionAction(
     String id,
     String action, [

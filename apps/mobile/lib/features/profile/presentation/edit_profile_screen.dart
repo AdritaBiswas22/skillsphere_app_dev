@@ -12,6 +12,7 @@ import '../../../shared/widgets/form_fields.dart';
 import '../application/profile_providers.dart';
 import '../data/profile_models.dart';
 import '../domain/profile_validators.dart';
+import 'widgets/avatar_editor.dart';
 
 /// Field names in server messages -> labels on this screen.
 const _fieldLabels = {
@@ -40,6 +41,8 @@ class EditProfileScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Edit profile')),
       body: SafeArea(
         child: profile.when(
+          // A failed reload must not throw away what was typed.
+          skipError: true,
           data: (value) => _EditProfileForm(profile: value),
           error: (error, _) => ErrorRetryView(
             message: friendlyErrorText(error),
@@ -179,6 +182,8 @@ class _EditProfileFormState extends ConsumerState<_EditProfileForm> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Center(child: AvatarEditor(profile: widget.profile)),
+                const SizedBox(height: AppSpacing.lg),
                 Text('Names', style: text.titleMedium),
                 gap,
                 AppTextField(

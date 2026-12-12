@@ -23,6 +23,8 @@ abstract final class ChatSocketProtocol {
   static const messageNew = 'message:new';
   static const readUpdated = 'conversation:read';
   static const chatError = 'chat:error';
+  static const notificationNew = 'notification:new';
+  static const bookingsChanged = 'bookings:changed';
 
   /// Handshake / chat:error codes (backend AuthErrorCode + ChatErrorCode).
   static const authRequired = 'AUTH_REQUIRED';
@@ -122,6 +124,8 @@ class SocketIoChatTransport implements ChatTransport {
       ChatSocketProtocol.messageNew,
       ChatSocketProtocol.readUpdated,
       ChatSocketProtocol.chatError,
+      ChatSocketProtocol.notificationNew,
+      ChatSocketProtocol.bookingsChanged,
     ]) {
       socket.on(event, (data) => callbacks.onEvent(event, data));
     }
@@ -195,6 +199,8 @@ ChatServerEvent? parseChatServerEvent(String event, Object? data) {
       ChatSocketProtocol.messageNew => MessageNewEvent.fromJson(json),
       ChatSocketProtocol.readUpdated => ReadUpdatedEvent.fromJson(json),
       ChatSocketProtocol.chatError => ChatErrorEvent.fromJson(json),
+      ChatSocketProtocol.notificationNew => const NotificationsChangedEvent(),
+      ChatSocketProtocol.bookingsChanged => const BookingsChangedEvent(),
       _ => null,
     };
   } on FormatException {
@@ -217,7 +223,8 @@ String? connectErrorCode(Object? data) {
 /// One real-time chat connection for the signed-in user.
 ///
 ///  - [connect] / [disconnect] / [dispose] control it; [states] reports it.
-///  - [events] delivers `message:new`, `conversation:read` and `chat:error`.
+///  - [events] delivers `message:new`, `conversation:read`, `chat:error`,
+///    `notification:new` and `bookings:changed`.
 ///  - [sendMessage] / [markRead] wait for the server's acknowledgement
 ///    (at most [ackTimeout]); failures are [ApiException]s with the server's
 ///    code, or CHAT_NOT_CONNECTED / CHAT_ACK_TIMEOUT.

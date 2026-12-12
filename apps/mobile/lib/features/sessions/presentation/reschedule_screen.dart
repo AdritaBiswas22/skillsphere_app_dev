@@ -9,8 +9,11 @@ import '../../../core/utils/clock.dart';
 import '../../../core/utils/date_time_format.dart';
 import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
+import '../../credits/data/credit_models.dart';
+import '../../credits/presentation/widgets/credit_widgets.dart';
 import '../../learning_requests/application/booking_providers.dart';
 import '../../learning_requests/data/learning_request_models.dart';
+import '../../profile/presentation/widgets/profile_widgets.dart';
 import '../data/session_models.dart';
 import 'widgets/booking_widgets.dart';
 
@@ -28,6 +31,8 @@ class RescheduleScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Propose a new time')),
       body: SafeArea(
         child: session.when(
+          // A failed background refresh must not discard the chosen time.
+          skipError: true,
           data: (value) => value.canProposeReschedule
               ? _RescheduleForm(session: value)
               : const Center(
@@ -184,6 +189,25 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
                 }),
                 onDurationChanged: (m) => setState(() => _duration = m),
               ),
+              if (s.creditCost > 0)
+                CreditsGate(
+                  builder: (context, credits) {
+                    final price = credits.priceOf(_duration);
+                    return Column(
+                      children: [
+                        const SizedBox(height: AppSpacing.md),
+                        InfoRow(
+                          icon: Icons.toll_outlined,
+                          label:
+                              'Price at the new time (now ${formatCredits(s.creditCost)})',
+                          value: formatCredits(price),
+                        ),
+                        if (!s.iAmTeacher)
+                          NotEnoughCreditsWarning(amount: price - s.creditCost),
+                      ],
+                    );
+                  },
+                ),
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 StatusBanner(

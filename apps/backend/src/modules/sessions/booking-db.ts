@@ -19,6 +19,16 @@ export async function lockParticipants(
 }
 
 /**
+ * The same locks, for both participants of a session. Take them before reading
+ * or changing a session whose credits may change.
+ */
+export async function lockSession(tx: Tx, sessionId: string): Promise<void> {
+  await tx.$executeRaw`
+    SELECT learning_sessions_lock_participants(teacher_id, learner_id)
+      FROM learning_sessions WHERE id = ${sessionId}::uuid`;
+}
+
+/**
  * Does either user have another SCHEDULED session overlapping [startsAt, endsAt)?
  * (Call after lockParticipants inside the same transaction to be race-free.)
  */
@@ -86,4 +96,21 @@ export function isOverlapViolation(error: unknown): boolean {
 export function isUniqueViolation(error: unknown): boolean {
   const code = databaseCode(error);
   return code === 'P2002' || code === '23505';
+}
+
+/** A rule of the database refused the change (SQLSTATE 23514 check_violation). */
+export function isCheckViolation(error: unknown): boolean {
+  return databaseCode(error) === '23514';
+}
+
+/**
+ * Trying again can't help: the data itself is refused (SQLSTATE classes 22, 23
+ * and 42, or Prisma's own validation). Anything else, such as a lost
+ * connection, may work later.
+ */
+export function isPermanentFailure(error: unknown): boolean {
+  return (
+    /^(22|23|42)/.test(databaseCode(error) ?? '') ||
+    (error as Error)?.name === 'PrismaClientValidationError'
+  );
 }

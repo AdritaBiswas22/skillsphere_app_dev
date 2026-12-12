@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_time_format.dart';
+import '../../../shared/widgets/student_avatar.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../chat/application/conversations_controller.dart';
 import '../../chat/presentation/widgets/chat_widgets.dart';
 import '../../learning_requests/application/booking_providers.dart';
+import '../../notifications/presentation/notification_bell.dart';
 
 /// Tappable card leading to a section of the app.
 class _HomeAction extends StatelessWidget {
@@ -124,6 +126,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('SkillSphere'),
         actions: [
+          const NotificationBell(),
           IconButton(
             key: const Key('home.signOut'),
             tooltip: 'Sign out',
@@ -145,15 +148,11 @@ class HomeScreen extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    CircleAvatar(
-                      radius: 36,
-                      backgroundColor: scheme.primaryContainer,
-                      child: Text(
-                        (user?.greetingName ?? '?').characters.first
-                            .toUpperCase(),
-                        style: text.headlineSmall?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                        ),
+                    Center(
+                      child: StudentAvatar(
+                        name: user?.greetingName ?? '?',
+                        imageUrl: user?.avatarUrl,
+                        radius: 36,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -216,14 +215,6 @@ class HomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const _MessagesAction(),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      'Notifications arrive in a later phase.',
-                      style: text.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
                   ],
                 ),
               ),
@@ -261,7 +252,7 @@ class _BookingSummary extends ConsumerWidget {
                   ? 'Ended: ${session.skill.name} with ${session.other.displayName}'
                   : 'Next: ${session.skill.name} with ${session.other.displayName}',
               subtitle: session.needsCompletion
-                  ? 'Mark it as completed'
+                  ? session.waitingLabel ?? 'Mark it as completed'
                   : BookingFormat.range(
                       context,
                       session.startsAt,

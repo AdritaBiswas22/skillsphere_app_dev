@@ -8,15 +8,20 @@ import type {
   UserSkillType,
   UserStatus,
 } from '../src/generated/prisma/client.js';
+import { CreditsService } from '../src/modules/credits/credits.service.js';
+import { ifLaunched, LAUNCHED } from '../src/modules/credits/launch.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  prepareTestDatabase,
+  TEST_DATABASE_NAME,
+} from './support/test-database.js';
 
 /**
- * Learning requests + sessions end-to-end: the real app, real HTTP and the
- * real local database (including its CHECKs, composite FK and overlap trigger).
+ * Learning requests + sessions end-to-end: the real app, real HTTP and a real
+ * database (including its CHECKs, composite FK and overlap trigger).
  *
- * Isolation: every run creates its own fictional university, category, skills
- * and students. Cleanup deletes this run's sessions, then requests, then users
- * (foreign keys are RESTRICT), and the last test checks row counts.
+ * Runs against the isolated test database: sessions that cost credits can't be
+ * deleted. Every run creates its own fictional university, skills and students.
  */
 
 const run = randomUUID().slice(0, 8);
@@ -36,7 +41,7 @@ function at(hours: number): string {
 describe('Learning requests & sessions (e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
-  let countsBefore: Record<string, number>;
+  let savedDatabaseUrl: string | undefined;
   let passwordHash: string;
   let universityId = '';
   let categoryId = '';
@@ -44,6 +49,15 @@ describe('Learning requests & sessions (e2e)', () => {
   const users: Record<string, { id: string; token?: string }> = {};
   /** The first request of the run (Lena -> Tom, Alpha, +48h), booked by the conflict tests. */
   let firstRequestId = '';
+  /**
+   * Start of that first request (+48 h), computed ONCE. The tests that clash
+   * with it count from this value, so a minute passing during the run can't
+   * make them disagree.
+   */
+  const firstStartsAt = at(48);
+  /** `minutes` after the first request's start. */
+  const afterFirst = (minutes: number) =>
+    new Date(Date.parse(firstStartsAt) + minutes * 60_000).toISOString();
 
   const api = () => request(app.getHttpServer());
   const as = (who: string) => {
@@ -57,17 +71,6 @@ describe('Learning requests & sessions (e2e)', () => {
         api().patch(url).send(body).set('Authorization', auth),
     };
   };
-
-  const countAll = async () => ({
-    users: await prisma.user.count(),
-    profiles: await prisma.profile.count(),
-    universities: await prisma.university.count(),
-    skills: await prisma.skill.count(),
-    skillCategories: await prisma.skillCategory.count(),
-    userSkills: await prisma.userSkill.count(),
-    learningRequests: await prisma.learningRequest.count(),
-    learningSessions: await prisma.learningSession.count(),
-  });
 
   async function student(
     key: string,
@@ -146,7 +149,10 @@ describe('Learning requests & sessions (e2e)', () => {
   }
 
   beforeAll(async () => {
+    const { testUrl } = await prepareTestDatabase();
+    savedDatabaseUrl = process.env.DATABASE_URL;
     Object.assign(process.env, {
+      DATABASE_URL: testUrl,
       MAIL_TRANSPORT: 'memory',
       THROTTLE_LIMIT: '100000',
       AUTH_THROTTLE_LIMIT: '100000',
@@ -161,7 +167,11 @@ describe('Learning requests & sessions (e2e)', () => {
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
-    countsBefore = await countAll();
+    const [{ db }] = await prisma.$queryRaw<
+      { db: string }[]
+    >`SELECT current_database() AS db`;
+    if (db !== TEST_DATABASE_NAME)
+      throw new Error(`connected to ${db}, not the test database`);
     passwordHash = await hashPassword(PASSWORD);
 
     universityId = (
@@ -209,22 +219,9 @@ describe('Learning requests & sessions (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (prisma && universityId) {
-      const ids = Object.values(users).map((u) => u.id);
-      await prisma.learningSession.deleteMany({
-        where: { OR: [{ teacherId: { in: ids } }, { learnerId: { in: ids } }] },
-      });
-      await prisma.learningRequest.deleteMany({
-        where: {
-          OR: [{ requesterId: { in: ids } }, { recipientId: { in: ids } }],
-        },
-      });
-      await prisma.user.deleteMany({ where: { universityId } });
-      await prisma.university.delete({ where: { id: universityId } });
-      await prisma.skill.deleteMany({ where: { categoryId } });
-      await prisma.skillCategory.delete({ where: { id: categoryId } });
-    }
     await app?.close();
+    if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = savedDatabaseUrl;
   });
 
   const PRIVATE =
@@ -258,6 +255,7 @@ describe('Learning requests & sessions (e2e)', () => {
   describe('POST /learning-requests', () => {
     it('creates a pending request with public participant cards only', async () => {
       const res = await newRequest('Lena', 'Tom', 'Alpha', 48, {
+        startsAt: firstStartsAt,
         message: '  Hi Tom!\n\nI am a beginner.  ',
         location: '  Online   (Zoom) ',
         timezone: 'europe/london',
@@ -280,7 +278,9 @@ describe('Learning requests & sessions (e2e)', () => {
         canCancel: true,
         canAccept: false,
       });
-      expect(new Date(res.body.proposedStartsAt).toISOString()).toBe(at(48));
+      expect(new Date(res.body.proposedStartsAt).toISOString()).toBe(
+        firstStartsAt,
+      );
       expect(JSON.stringify(res.body)).not.toMatch(PRIVATE);
       expect(JSON.stringify(res.body)).not.toContain('Secret Legal');
       firstRequestId = res.body.id as string;
@@ -676,12 +676,16 @@ describe('Learning requests & sessions (e2e)', () => {
     });
 
     it("refuses a request that clashes with the requester's own session", async () => {
-      const res = await newRequest('Lena', 'Sam', 'Alpha', 48.5).expect(409);
+      const res = await newRequest('Lena', 'Sam', 'Alpha', 48.5, {
+        startsAt: afterFirst(30),
+      }).expect(409);
       expect(res.body.code).toBe('SESSION_CONFLICT');
     });
 
     it("refuses to accept when it clashes with the recipient's session (request stays pending)", async () => {
-      const req = await newRequest('Otto', 'Tom', 'Beta', 48.25).expect(201);
+      const req = await newRequest('Otto', 'Tom', 'Beta', 48.25, {
+        startsAt: afterFirst(15),
+      }).expect(201);
       const res = await as('Tom')
         .patch(`/api/v1/learning-requests/${req.body.id}/accept`)
         .expect(409);
@@ -727,6 +731,15 @@ describe('Learning requests & sessions (e2e)', () => {
         where: { id: req.body.id },
         data: { status: 'ACCEPTED', respondedAt: new Date() },
       });
+      const window = {
+        startsAt: new Date(lenaTom.startsAt as string),
+        endsAt: new Date(lenaTom.endsAt as string),
+      };
+      const cost = await new CreditsService().sessionCost(
+        prisma,
+        req.body.id,
+        window,
+      );
       const error: unknown = await prisma.learningSession
         .create({
           data: {
@@ -734,9 +747,9 @@ describe('Learning requests & sessions (e2e)', () => {
             teacherId: users.Tom.id,
             learnerId: users.Otto.id,
             skillId: skill.Alpha,
-            startsAt: new Date(lenaTom.startsAt as string),
-            endsAt: new Date(lenaTom.endsAt as string),
+            ...window,
             timezone: 'UTC',
+            ...ifLaunched({ creditCost: cost }),
           },
         })
         .then(
@@ -849,7 +862,7 @@ describe('Learning requests & sessions (e2e)', () => {
       // Lena's own clash (her Alpha session with Tom at +48h) is refused when proposing.
       const mine = await as('Lena')
         .patch(`${url()}/reschedule`, {
-          startsAt: at(48),
+          startsAt: firstStartsAt,
           durationMinutes: 60,
           timezone: 'UTC',
         })
@@ -960,6 +973,18 @@ describe('Learning requests & sessions (e2e)', () => {
       });
       await as('Otto').patch(`/api/v1/sessions/${s.id}/complete`).expect(404);
 
+      // After the launch, both participants have to confirm.
+      if (LAUNCHED) {
+        const first = await as('Sam')
+          .patch(`/api/v1/sessions/${s.id}/complete`)
+          .expect(200);
+        expect(first.body).toMatchObject({
+          status: 'SCHEDULED',
+          confirmedByMe: true,
+          confirmedByOther: false,
+          canComplete: false,
+        });
+      }
       const done = await as('Hana')
         .patch(`/api/v1/sessions/${s.id}/complete`)
         .expect(200);
@@ -1003,23 +1028,5 @@ describe('Learning requests & sessions (e2e)', () => {
         .patch(`/api/v1/sessions/${UNKNOWN_ID}/cancel`)
         .expect(404);
     });
-  });
-
-  it('leaves the database as it was (after cleanup)', async () => {
-    const ids = Object.values(users).map((u) => u.id);
-    await prisma.learningSession.deleteMany({
-      where: { OR: [{ teacherId: { in: ids } }, { learnerId: { in: ids } }] },
-    });
-    await prisma.learningRequest.deleteMany({
-      where: {
-        OR: [{ requesterId: { in: ids } }, { recipientId: { in: ids } }],
-      },
-    });
-    await prisma.user.deleteMany({ where: { universityId } });
-    await prisma.university.delete({ where: { id: universityId } });
-    await prisma.skill.deleteMany({ where: { categoryId } });
-    await prisma.skillCategory.delete({ where: { id: categoryId } });
-    universityId = '';
-    expect(await countAll()).toEqual(countsBefore);
   });
 });

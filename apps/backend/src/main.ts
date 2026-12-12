@@ -24,7 +24,8 @@ async function bootstrap(): Promise<void> {
 
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const port = config.get('PORT', { infer: true });
-  await app.listen(port);
+  const host = config.get('LISTEN_HOST', { infer: true });
+  await (host ? app.listen(port, host) : app.listen(port));
 
   const logger = new Logger('Bootstrap');
   logger.log(`API ready at http://localhost:${port}/${API_PREFIX}`);
