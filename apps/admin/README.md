@@ -3,8 +3,8 @@
 Next.js app for SkillSphere administrators (Phase 12.4F). It has its own
 `package.json` and `package-lock.json`; it is not part of an npm workspace.
 
-Status: Stage C2 built, awaiting review: dispute list, dispute detail and the
-resolution form, on top of the Stage C1 sign-in and dashboard shell (accepted).
+Status: finished and used on the demo database since 2026-12-12: sign-in, dispute
+list, dispute detail and the resolution form.
 Dispute data is loaded only in the browser with the in-memory access token; the
 dashboard never calculates credits (see docs/phase-12/ADMIN_DASHBOARD.md).
 Design, security rules and test results:
@@ -14,7 +14,8 @@ Design, security rules and test results:
 
 1. Start the backend (port 3000). Its `CORS_ORIGINS` must contain
    `http://localhost:3001` (the backend's default).
-2. In `apps/admin`: `npm run dev`, then open http://localhost:3001 in
+2. In `apps/admin`: `npm run dev -- --hostname 127.0.0.1` (without the address,
+   other devices on the network can reach it), then open http://localhost:3001 in
    **Chrome or Edge** (Safari refuses the `Secure` refresh cookie on plain
    `http://localhost`).
 3. Sign in with an administrator account. Student accounts are refused.

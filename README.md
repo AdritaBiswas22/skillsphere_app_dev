@@ -4,7 +4,7 @@
 
 > 🚧 Work in progress — CSE 464 Mobile App Development project, East Delta University, Fall 2026.
 
-Students list the skills they can teach and the skills they want to learn, discover matching students across universities, send learning requests that book sessions, and chat in real time, with notifications along the way. Learning credits, reviews and an admin dashboard are planned for later phases (see [Features and project phases](#features-and-project-phases)).
+Students list the skills they can teach and the skills they want to learn, discover matching students across universities, send learning requests that book sessions, chat in real time and meet in video classes inside the app. Learning pays with credits that students earn by teaching, finished sessions can be reviewed, and an administrator settles reported problems in a web dashboard.
 
 ## Features and project phases
 
@@ -20,10 +20,11 @@ Students list the skills they can teach and the skills they want to learn, disco
 | 8 | ✅ Done | Learning requests and sessions: request, accept-and-book, decline, cancel, reschedule, complete; no double-booking |
 | 9 | ✅ Done | Real-time chat: REST + Socket.IO, live delivery, read receipts (Sent / Seen), unread badges, reconnect catch-up |
 | 10 | ✅ Done | Notification centre, unread badge and live updates; session reminders (Redis + BullMQ); push notifications, once a Firebase project is added |
-| 11 | Planned | Reviews and learning credits |
-| 12 | Planned | Admin dashboard |
-| 13 | Planned | Testing and security hardening |
-| 14 | Planned | Deployment |
+| 11 | ✅ Done | Learning credits (held at booking, paid out after the class) and reviews of finished sessions |
+| 11.5 | ✅ Done | Video classes between the two students of a session (LiveKit) |
+| 12 | ✅ Done | Admin dashboard: reported problems, decisions and the credits each decision moves |
+| 13 | In progress | Final testing and security check |
+| 14 | Not started | Deployment. The project runs on a local computer only |
 
 Progress details: [docs/DEVELOPMENT_PROGRESS.md](docs/DEVELOPMENT_PROGRESS.md).
 
@@ -34,7 +35,7 @@ skillsphere/
 ├── apps/
 │   ├── backend/   NestJS + Prisma + PostgreSQL REST and Socket.IO API
 │   ├── mobile/    Flutter app for students (Riverpod, GoRouter, Dio, Socket.IO client)
-│   └── admin/     Admin dashboard (planned for Phase 12; not started)
+│   └── admin/     Admin dashboard (Next.js)
 ├── docs/          Architecture, setup guide, chat protocol, progress checklist
 └── scripts/       PowerShell helper scripts for local development
 ```
@@ -44,13 +45,18 @@ Each app is an independent project with its own dependencies.
 ## Architecture
 
 ```
-Flutter app ──HTTPS REST (/api/v1)──▶ NestJS API ──Prisma──▶ PostgreSQL (UTC)
-     └────────Socket.IO (/chat)─────▶     │
-                                          └──SMTP──▶ Mailpit (local email, development only)
+Flutter app ─────REST (/api/v1)─────▶ NestJS API ──Prisma──▶ PostgreSQL (UTC)
+     ├────────Socket.IO (/chat)─────▶     │
+     │                                    ├──BullMQ──▶ Redis (reminders, push delivery)
+Admin dashboard ─REST (/api/v1)─────▶     ├──SMTP────▶ Mailpit (local email, development only)
+     │                                    └──tokens, closing rooms──┐
+     └ (browser)                                                    ▼
+Flutter app ─────────────video and sound─────────────────────▶ LiveKit
 ```
 
-- **Backend:** feature modules (auth, profiles, skills, discovery, learning requests, sessions, chat, notifications). Global JWT guard, rate limiting, validation and one error format.
+- **Backend:** feature modules (auth, profiles, skills, discovery, learning requests, sessions, credits, reviews, video, chat, notifications, admin). Global JWT guard, rate limiting, validation and one error format.
 - **Mobile:** feature-first structure with Riverpod state, GoRouter navigation and a Dio client with automatic token refresh.
+- **Admin dashboard:** runs in the browser and calls the same API. Only administrators can sign in. The refresh token stays in an HttpOnly cookie, the access token only in memory.
 - **Details:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tech stack
@@ -61,10 +67,13 @@ Flutter app ──HTTPS REST (/api/v1)──▶ NestJS API ──Prisma──▶
 | Backend | Node.js 24 LTS, NestJS 12, TypeScript 6, Prisma 7, PostgreSQL 19, Swagger, Argon2id (`@node-rs/argon2`), JWT (`@nestjs/jwt`), Nodemailer, Socket.IO |
 | Local email testing | Mailpit (local inbox, development only) |
 | Background jobs | Redis 8 + BullMQ (optional in development) |
-| Admin | Next.js, TypeScript, Tailwind CSS, shadcn/ui (planned, Phase 12) |
+| Video classes | LiveKit (needs your own LiveKit project; without it the rest of the app works) |
+| Admin dashboard | Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, shadcn/ui components |
 | Push notifications | Firebase Cloud Messaging (needs your own free Firebase project) |
 
 ## Getting started
+
+To show the app with ready-made students, follow [docs/DEMO.md](docs/DEMO.md) instead.
 
 1. Prepare your machine: see [docs/SETUP.md](docs/SETUP.md). Node.js 24.15 or newer is required.
 2. Create the local database (you type the passwords; nothing is shown):
@@ -171,12 +180,13 @@ All endpoints need sign-in and act as the signed-in student; participant ids are
 | `PATCH /api/v1/sessions/:id/reschedule` | Propose a new time. The booking keeps its time until the other person accepts. |
 | `PATCH /api/v1/sessions/:id/reschedule/accept` · `/decline` · `/withdraw` | Answer the other person's proposal, or withdraw your own |
 | `PATCH /api/v1/sessions/:id/cancel` | Either participant, optional `reason` (affects both) |
-| `PATCH /api/v1/sessions/:id/complete` | Either participant, after the end time |
+| `PATCH /api/v1/sessions/:id/complete` | Confirm that the session took place, after its end time. It completes when both have confirmed, or by itself 24 hours after the end. |
+| `PATCH /api/v1/sessions/:id/dispute` | Report a problem, from the start until the session is completed. The credits stay held until an administrator decides. |
 | `POST /api/v1/sessions/:id/video/join` | Enter the video class of a session (see [docs/VIDEO_CLASSES.md](docs/VIDEO_CLASSES.md)) |
 
 **Rules:**
 - **Requests:** pending → accepted / rejected / cancelled, and nothing else.
-- **Sessions:** scheduled → completed / cancelled.
+- **Sessions:** scheduled → completed / cancelled. With a reported problem, only an administrator's decision completes or cancels it.
 - **Limits:** one pending request per student, recipient and skill (database-enforced), and at most 20 pending sent requests.
 - **No double-booking:** a student can never have two overlapping scheduled sessions, in any role. This is checked in a locked transaction *and* by a database trigger; a conflict answers `409 SESSION_CONFLICT`.
 - **Visibility:** the recipient must be a visible, active, verified student. Hidden students may still send requests, and the recipient then sees their public card.
@@ -206,6 +216,42 @@ The full protocol is in [docs/CHAT_API.md](docs/CHAT_API.md).
 ## Notifications API (Phase 10)
 
 Notifications for learning requests, sessions, reminders and chat messages. The endpoints, rules, background jobs and Firebase setup are in [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
+
+## Credits and reviews API (Phase 11)
+
+An hour of learning costs 1 credit, and other lengths cost their share (30 minutes: 0.5). Every student starts with 10 credits after verifying their email.
+
+| Method & path | What it does |
+|---|---|
+| `GET /api/v1/credits` | Your available and held credits, and the price per hour |
+| `GET /api/v1/credits/transactions` | Your credit history, newest first, in pages |
+| `POST /api/v1/sessions/:id/review` | Review the other student after a completed session, once |
+| `GET /api/v1/profiles/:userId/reviews` | A student's reviews, with average and total |
+
+**What happens to the credits:**
+
+| When | Learner | Teacher |
+|---|---|---|
+| The teacher accepts the request | The price is held | – |
+| The session completes | Pays the held price | Gets all of it |
+| The teacher cancels, or the learner does more than 24 hours before the start | Gets everything back | Gets nothing |
+| The learner cancels later than that | Gets half back | Gets half |
+| Someone reports a problem | Stays held until the decision | – |
+
+Credits are never edited. Every movement is a new row, and the database itself refuses rows that don't match the session. Details: [docs/phase-11/CREDITS.md](docs/phase-11/CREDITS.md), [SESSION_RULES.md](docs/phase-11/SESSION_RULES.md) and [REVIEWS.md](docs/phase-11/REVIEWS.md).
+
+## Admin API (Phase 12)
+
+Administrators only; students get `403`. The dashboard uses these endpoints.
+
+| Method & path | What it does |
+|---|---|
+| `POST /api/v1/auth/web/login` · `/refresh` · `/logout` | Dashboard sign-in with an HttpOnly cookie. A session ends after 8 hours. |
+| `GET /api/v1/admin/disputes` | Reported problems, open or resolved |
+| `GET /api/v1/admin/disputes/:sessionId` | One problem: the reason, both students, the credits and what each decision would pay |
+| `POST /api/v1/admin/disputes/:sessionId/resolve` | Decide once: full refund, half and half, or pay the teacher. Both students see the decision and the public note. |
+
+Every decision is stored with an audit entry. Details: [docs/phase-12/ADMIN_WEB_AUTH.md](docs/phase-12/ADMIN_WEB_AUTH.md) and [ADMIN_DASHBOARD.md](docs/phase-12/ADMIN_DASHBOARD.md).
 
 ### Demo data
 
@@ -270,6 +316,9 @@ Flutter 3.50 · Riverpod 3 · GoRouter 18 · Dio 5 · Flutter Secure Storage 11 
   - missed messages recovered after reconnecting or resuming the app;
   - "Message" buttons on student profiles, learning requests and sessions.
 - **Phase 10:** notifications: a bell with the unread count on Home, and a notification centre that updates live and opens the related request, session or chat.
+- **Phase 11:** available and held credits, credit history, prices before booking, confirming a finished session, reporting a problem, and reviews.
+- **Phase 11.5:** video classes: join from the session screen, microphone and camera controls, loudspeaker or headset, and reconnecting.
+- **Phase 12:** the administrator's decision on a reported problem, with the exact credits, on the session screen.
 
 ```powershell
 cd apps\mobile
@@ -292,7 +341,32 @@ flutter run --dart-define-from-file=env/dev.json  # without it: http://10.0.2.2:
 
 The emulator reaches the backend on your PC at `10.0.2.2`. See [docs/SETUP.md](docs/SETUP.md#6-mobile-app-appsmobile) for real phones.
 
-The admin dashboard (Phase 12) gets its own section when it is built.
+## Admin dashboard (`apps/admin`)
+
+```powershell
+cd apps\admin
+npm ci
+npm run dev -- --hostname 127.0.0.1   # http://localhost:3001, this computer only
+```
+
+Start the backend first and use Chrome or Edge. Commands and security rules: [apps/admin/README.md](apps/admin/README.md).
+
+## Tests
+
+Last full run, 2026-12-12:
+
+| Part | Command | Result |
+|---|---|---|
+| Backend, unit | `npm test` in `apps/backend` | 560 passed, 4 skipped |
+| Backend, API with a real PostgreSQL and Redis | `npm run test:e2e` in `apps/backend` | 495 passed, 2 skipped |
+| Mobile app | `flutter test` in `apps/mobile` | 493 passed |
+| Admin dashboard | `npm test` in `apps/admin` | 229 passed |
+
+- The skipped tests cover special cases, such as the app before credits existed.
+- The API tests need databases with all migrations applied. The run above used temporary ones, which were deleted afterwards.
+- A booking with a video class, a reported problem and a refund was also played through on two real Android phones and the dashboard.
+
+**Not tested yet:** a Bluetooth headset in a video class, a third device trying to enter a class, push notifications with a real Firebase project, and the app on an iPhone. The phone tests are listed in [docs/VIDEO_DEVICE_TESTS.md](docs/VIDEO_DEVICE_TESTS.md).
 
 ## Documentation
 
@@ -302,7 +376,9 @@ The admin dashboard (Phase 12) gets its own section when it is built.
 - [docs/CHAT_API.md](docs/CHAT_API.md) – chat REST endpoints and Socket.IO protocol
 - [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) – notifications, background jobs and push setup
 - [docs/VIDEO_CLASSES.md](docs/VIDEO_CLASSES.md) – video classes: joining rules, security and settings
-- [docs/DEMO.md](docs/DEMO.md) – demo environment with fictional students
+- [docs/phase-11/](docs/phase-11/) – credits, session rules and reviews
+- [docs/phase-12/](docs/phase-12/) – admin dashboard, dispute decisions and the launch
+- [docs/DEMO.md](docs/DEMO.md) – how to start and show the demo
 
 ## Security
 

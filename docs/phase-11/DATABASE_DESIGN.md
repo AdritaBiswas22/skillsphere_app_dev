@@ -1,6 +1,8 @@
 # Phase 11: learning credits and reviews, database design
 
-**Status: approved, not applied to any project database yet.** The booking code
+**Status: launched on `skillsphere_demo` on 2026-12-12** (migration
+`20261211120000_phase11_credits_and_reviews`), not on `skillsphere_dev` or `skillsphere_test`.
+The text below was written before the launch. The booking code
 (`apps/backend/src/modules/credits`) is ready for it: before the launch every session
 is free and works as before, afterwards new requests cost credits. What the backend
 does with a session is described in [SESSION_RULES.md](SESSION_RULES.md), reviews in
@@ -9,7 +11,7 @@ does with a session is described in [SESSION_RULES.md](SESSION_RULES.md), review
 | File | What it is |
 | --- | --- |
 | `credits_and_reviews.sql` | The proposed SQL |
-| `schema.patch` | The matching Prisma models (not applied to `schema.prisma`) |
+| `schema.patch` | The matching Prisma models (applied to `schema.prisma` at the launch) |
 | `validate.mjs` | Tests the SQL on a temporary database, then deletes that database |
 
 ## Approved decisions
