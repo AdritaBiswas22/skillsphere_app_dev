@@ -346,4 +346,6 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
   - [x] 14.1 Online since 2026-12-13: backend on Render, PostgreSQL on Neon, pictures on Cloudinary, video classes on LiveKit, with fictional students
   - [x] 14.2 Signed release APK, tried on two real phones with the online backend (2026-12-13)
   - [x] 14.3 App icon, Play Store pictures, README, and a GitHub Actions check for Android and iOS (2026-12-13)
-  - [ ] Still open: online emails, reminders, push notifications and the dashboard
+  - [x] 14.4 Emails online (2026-12-13): registration, verification and password reset tried with a real university inbox
+  - [x] 14.5 The app builds and starts in an iPhone simulator (GitHub Actions, 2026-12-13)
+  - [ ] Still open: online reminders, push notifications and the dashboard

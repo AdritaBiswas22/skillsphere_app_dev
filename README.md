@@ -105,7 +105,7 @@ Flutter app ─────────────video and sound────�
   └── shared/     Widgets used by several features
   ```
 - **Admin dashboard:** runs in the browser and calls the same API. Only administrators can sign in. The refresh token stays in an HttpOnly cookie, the access token only in memory.
-- **Online:** Render runs the backend, Neon holds the PostgreSQL database, Cloudinary stores profile pictures and LiveKit carries the video classes. The app only uses HTTPS.
+- **Online:** Render runs the backend, Neon holds the PostgreSQL database, Cloudinary stores profile pictures, LiveKit carries the video classes and Brevo sends the emails. The app only uses HTTPS.
 - **Details:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tech stack
@@ -423,13 +423,14 @@ Start the backend first and use Chrome or Edge. Commands and security rules: [ap
 - The skipped tests cover special cases, such as the app before credits existed.
 - The API tests need databases with all migrations applied. The run above used temporary ones.
 - [GitHub Actions](https://github.com/AdritaBiswas22/skillsphere_app_dev/actions) repeats the mobile tests for every change, and builds and starts the app in an iPhone simulator.
-- The release APK was tried with the online backend on two real phones (vivo, Android 15, and Redmi Note 15, Android 16), including a video call between them.
+- The release APK was tried with the online backend on two real phones (vivo, Android 15, and Redmi Note 15, Android 16), including a video call between them. Registration, email verification and password reset were tried online with a real university inbox.
 
 ## Known issues
 
 - The online backend runs on a free plan: after a quiet time, the first request can take about a minute.
-- Online, these parts are still missing: emails (verification and password reset), session reminders, push notifications and the admin dashboard. They work on a local installation; push also needs a Firebase project.
-- The app has not been tried on a real iPhone.
+- Online, these parts are still missing: session reminders, push notifications and the admin dashboard. Reminders and the dashboard work on a local installation; push also needs a Firebase project.
+- The link in an email does not open the app yet. Use the code below the link instead.
+- The iPhone version was built and started in a simulator only. It has not been tried on a real iPhone.
 - Not tested yet: a Bluetooth headset in a video class, and a third device trying to enter a class ([docs/VIDEO_DEVICE_TESTS.md](docs/VIDEO_DEVICE_TESTS.md)).
 
 ## Future plans
