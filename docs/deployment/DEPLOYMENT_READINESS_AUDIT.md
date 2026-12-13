@@ -1,6 +1,6 @@
 # Deployment readiness audit (budget ৳0)
 
-Date: 2026-12-12. Code checked: commit `aec1083`. This was a read-only audit: nothing was deployed, installed, configured or committed, no account was created and no database was opened.
+Date: 2026-12-12. Code checked: commit `9302fdf`. This was a read-only audit: nothing was deployed, installed, configured or committed, no account was created and no database was opened.
 
 Each finding is marked with its source:
 

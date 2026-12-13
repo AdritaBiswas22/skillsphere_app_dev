@@ -51,7 +51,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 
 - [x] Re-verified that Android Studio, Flutter, `ANDROID_HOME`, adb and the emulator all use `E:\dev\Android\Sdk`; a clean Flutter build ran on the emulator
 - [x] Old SDK copy at `%LOCALAPPDATA%\Android\Sdk` deleted (approved by the user; 4.17 GB freed)
-- [x] Git checked (secrets, generated files and build output ignored); first commit `3d0ee8a` created (approved by the user)
+- [x] Git checked (secrets, generated files and build output ignored); first commit `b5a4493` created (approved by the user)
 
 ## Phase 2 – Database design ✅ (verified 2026-12-01)
 
@@ -72,7 +72,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] Unit tests: 25/25 (adds Argon2id hashing ×4, email-domain rules ×12)
   - [x] E2E tests: 30/30 (adds 21 database tests: relationships, cascades, unique, CHECK and Restrict constraints, and a check that the database is left unchanged)
   - [x] Live server: health 200 with the new schema
-- [x] Phase 2 committed as `74e4442` (approved by the user)
+- [x] Phase 2 committed as `86ac898` (approved by the user)
 
 ## Phase 3 – Authentication ✅ (verified 2026-12-01)
 
@@ -100,7 +100,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] E2E tests: 74/74 (adds 38 auth tests, 3 rate-limit tests, 3 new constraint tests). Isolated test data, cleaned up, row counts verified.
   - [x] Live check through Mailpit: register → email → verify → login → me → refresh → reuse detected → forgot-password email
 
-- [x] Phase 3 committed as `59bfc97` (approved by the user)
+- [x] Phase 3 committed as `cb37307` (approved by the user)
 
 ## Phase 4 – Flutter foundation ✅ (verified and committed 2026-12-01)
 
@@ -116,7 +116,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 4.10 Tests: 47/47 (storage 7, errors 5, API client 8, refresh 8, auth state 11, router 7, app smoke 1). A mutation check proved the concurrency test fails when single-flight is removed.
 - [x] 4.11 `dart format` clean, `flutter analyze` no issues, debug APK built, installed and launched on `SkillSphere_Pixel_8`; APK manifest checked (INTERNET, allowBackup=false, debug-only cleartext to 10.0.2.2/localhost)
 
-- [x] Phase 4 committed as `65ee5a0` (approved by the user)
+- [x] Phase 4 committed as `1e02776` (approved by the user)
 
 ## Phase 5 – Mobile authentication ✅ (verified and committed 2026-12-01)
 
@@ -212,9 +212,9 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
       - **Afterwards:** the API starts (guard passes), and all unit (306) and e2e (299) tests pass.
       - **Backup:** `…_pre-utc-correction.dump`, kept outside the repository.
 
-## Phase 8 – Learning sessions and booking ✅ (verified and committed 2026-12-01 as `b9bdd9d`)
+## Phase 8 – Learning sessions and booking ✅ (verified and committed 2026-12-01 as `23880ed`)
 
-- [x] 8.1 Inspected the repository at `c505b03`. The booking lifecycle and schema were proposed first; decisions approved by the user:
+- [x] 8.1 Inspected the repository at `ae71278`. The booking lifecycle and schema were proposed first; decisions approved by the user:
   - a request proposes the time, and accepting books the session;
   - per-student advisory locks prevent double-booking;
   - either participant can complete after the end time;
@@ -240,9 +240,9 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
 - [x] 8.9 Real integration test `integration_test/booking_flow_test.dart` with two fresh fictional accounts on the emulator.
 - Note: each booking integration-test run creates two fictional accounts `mobile.it.book.*@student.northbridge.example`.
 
-## Phase 7 – Skill discovery and student matching ✅ (verified and committed 2026-12-01 as `c505b03`)
+## Phase 7 – Skill discovery and student matching ✅ (verified and committed 2026-12-01 as `ae71278`)
 
-- [x] 7.1 Inspected the repository (clean at `bb5ef9f`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
+- [x] 7.1 Inspected the repository (clean at `a7b4602`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
 - [x] 7.2 Decisions approved by the user before implementation:
   - the scoring and tie-breaking rules;
   - hidden students may still browse;
@@ -272,9 +272,9 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
 - [x] 7.8 Real integration test `integration_test/discovery_flow_test.dart` on the emulator against the real backend, PostgreSQL and Mailpit.
 - Note: each discovery integration-test run creates one fictional account `mobile.it.disc.<random>@student.northbridge.example`.
 
-## Phase 6 – Student profiles and skills ✅ (verified and committed 2026-12-01 as `bb5ef9f`)
+## Phase 6 – Student profiles and skills ✅ (verified and committed 2026-12-01 as `a7b4602`)
 
-- [x] 6.1 Inspected the repository (clean at `0a297d4`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
+- [x] 6.1 Inspected the repository (clean at `49f54dd`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
 - [x] 6.2 Backend `ProfilesModule`: `GET/PATCH /profiles/me`, `GET /profiles/:userId`. Strict allowlist (no mass assignment), length/format validation, IANA time-zone check, own-profile edits only, public view without private data, one 404 for hidden/inactive/unknown accounts, Swagger docs.
 - [x] 6.3 Backend `SkillsModule`: `GET /skills/categories`, `GET /skills` (search, category filter, pagination), `GET/POST /skills/me`, `PATCH/DELETE /skills/me/:listingId`. Ownership checks, duplicate prevention (409), inactive skills excluded, catalogue never modified, Swagger docs.
 - [x] 6.4 Shared backend pieces: `UuidParamPipe` (400 `INVALID_ID`), text clean-up transforms, `NAME_PATTERN` exported from the auth DTOs for reuse.
@@ -310,7 +310,7 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
   - [x] Final code and security review (11.5.7): all backend and Flutter tests pass
   - [x] 11.5.8 Tests on real phones: first **deferred** to a pre-release verification phase (decided 2026-12-06 to move on to Phase 12). The 21 tests are in [VIDEO_DEVICE_TESTS.md](VIDEO_DEVICE_TESTS.md); disputes also need the Phase 11 launch. **Resumed 2026-12-10:** first real video calls between two phones (Android 15 and Android 16, real LiveKit Cloud). Status after the audit of 2026-12-10, updated after tests 1, 9, 12, 16, 17, 18 and 21 the same evening, 21 tests: **18 PASSED** (1–7, 9–14, 16–18, 20, 21: joining and waiting for the other student, seeing and hearing each other, mute, camera off/on, camera switching, earpiece/loudspeaker, wired headset, locking the phone, switching apps, reconnecting after Wi-Fi drops of 10 seconds and over 2 minutes, leaving and rejoining, cancelling during a call, screen kept on, profile picture by camera and gallery including a refused camera, the 15-minute reminder with Redis, the room closing by itself 15 minutes after the end, an outsider can't see or join the session), **2 BLOCKED** (8, no Bluetooth headset available; 15, needs the Phase 11 launch), **1 NOT TESTED** (19, postponed by the tester's decision on 2026-12-11), 0 failed. Still unverified: Bluetooth headsets, the two-person limit and iOS
   - [x] **Closed 2026-12-11** by the user's decision: 18 of 21 phone tests passed, none failed. **Postponed to the pre-release check:** test 8 (Bluetooth headset; none available), test 15 (disputes during a call; needs the Phase 11 launch), test 19 (two-person limit with a third device; postponed by the user) and the iOS app (needs a Mac). Until then, the two-person limit rests on the backend only giving tokens to the two booked students; `maxParticipants: 2` is unproven on real devices
-- [x] Phase 12 – Admin dashboard: launched on `skillsphere_demo` 2026-12-12; committed as `dcaa092` (approved by the user, not pushed)
+- [x] Phase 12 – Admin dashboard: launched on `skillsphere_demo` 2026-12-12; committed as `298b281` (approved by the user, not pushed)
   - [x] 12.1 Audit (read-only)
   - [x] 12.2 Admin authorization: `@Roles()`, `RolesGuard`, `@AdminController()`, empty `AdminModule` (no admin endpoints yet). Before admin testing: change the old seeded admin password in `skillsphere_dev`
   - [x] 12.2.1 / 12.2.2 Database-backed admin authorization tests (`test/admin-authorization.e2e-spec.ts`), run with all API tests on temporary databases
@@ -346,4 +346,6 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
   - [x] 14.1 Online since 2026-12-13: backend on Render, PostgreSQL on Neon, pictures on Cloudinary, video classes on LiveKit, with fictional students
   - [x] 14.2 Signed release APK, tried on two real phones with the online backend (2026-12-13)
   - [x] 14.3 App icon, Play Store pictures, README, and a GitHub Actions check for Android and iOS (2026-12-13)
-  - [ ] Still open: online emails, reminders, push notifications and the dashboard
+  - [x] 14.4 Emails online (2026-12-13): registration, verification and password reset tried with a real university inbox
+  - [x] 14.5 The app builds and starts in an iPhone simulator (GitHub Actions, 2026-12-13)
+  - [ ] Still open: online reminders, push notifications and the dashboard
