@@ -42,7 +42,7 @@ void main() {
 
       expect(dio.options.baseUrl, 'http://test.local/api/v1');
       expect(dio.options.connectTimeout, const Duration(seconds: 10));
-      expect(dio.options.receiveTimeout, const Duration(seconds: 20));
+      expect(dio.options.receiveTimeout, const Duration(seconds: 90));
       expect(dio.options.contentType, Headers.jsonContentType);
       expect(
         dio.options.headers[Headers.acceptHeader],

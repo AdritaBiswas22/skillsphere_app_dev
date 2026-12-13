@@ -11,7 +11,9 @@ class AppConfig {
   AppConfig({
     required String apiBaseUrl,
     this.connectTimeout = const Duration(seconds: 10),
-    this.receiveTimeout = const Duration(seconds: 20),
+    // The free online server sleeps when nobody uses it and needs about a
+    // minute to start. Giving up earlier looks like a broken app.
+    this.receiveTimeout = const Duration(seconds: 90),
   }) : apiBaseUrl = _normalize(apiBaseUrl);
 
   /// Reads `API_BASE_URL` from `--dart-define` / `--dart-define-from-file`.

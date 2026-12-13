@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| **Download for Android** | [SkillSphere 1.0.1 (signed release APK)](https://github.com/AdritaBiswas22/skillsphere_app_dev/releases/download/v1.0.1/SkillSphere-1.0.1-release.apk) · [all releases](https://github.com/AdritaBiswas22/skillsphere_app_dev/releases) |
+| **Download for Android** | [SkillSphere 1.0.2 (signed release APK)](https://github.com/AdritaBiswas22/skillsphere_app_dev/releases/download/v1.0.2/SkillSphere-1.0.2-release.apk) · [all releases](https://github.com/AdritaBiswas22/skillsphere_app_dev/releases) |
 | **Design** | [Figma: SkillSphere UI Design](https://www.figma.com/design/fcL6zTRyeiiRW6BdP4qUAP/SkillSphere-UI-Design) |
 | **Online backend** | [Health check](https://skillsphere-app-dev.onrender.com/api/v1/health) |
 | **Course** | CSE 464 Mobile App Development, East Delta University, Fall 2026 |
@@ -136,7 +136,7 @@ npm run dev -- --hostname 127.0.0.1    # http://localhost:3001
 
 | Part | Command | Result |
 |---|---|---|
-| Mobile app | `flutter test` in `apps/mobile` | 496 passed |
+| Mobile app | `flutter test` in `apps/mobile` | 498 passed |
 | Backend, unit | `npm test` in `apps/backend` | 655 passed, 4 skipped |
 | Backend, API | `npm run test:e2e` in `apps/backend` | 495 passed, 2 skipped |
 | Admin dashboard | `npm test` in `apps/admin` | 304 passed |
