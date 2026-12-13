@@ -159,12 +159,12 @@ Last run: 12 and 13 December 2026. The app was also tried on two real Android ph
 
 ## Team
 
-| Member | Area, as divided by the team |
-|---|---|
-| [@arpita1-1](https://github.com/arpita1-1) | Mobile app: foundation, sign-in screens, navigation, profiles, skills, search and matching screens |
-| [@AdritaBiswas22](https://github.com/AdritaBiswas22) | Mobile app: requests, booking, sessions, chat, notifications, credits, reviews, video. Admin dashboard |
-| [@hrittikadutta85-gif](https://github.com/hrittikadutta85-gif) | Backend: foundation, authentication, email verification, user, university, profile and skill APIs, security |
-| [@Atanu-dewanjee](https://github.com/Atanu-dewanjee) | Backend: matching, requests, sessions, real-time chat, notifications, credits, reviews, disputes, video |
+| Member | Role | Responsibilities |
+|---|---|---|
+| Adrita Biswas<br>[@AdritaBiswas22](https://github.com/AdritaBiswas22) | Team Lead / Project Manager + Frontend Developer | Task planning, team and GitHub coordination. App screens for requests, booking, sessions, chat, notifications, reminders, credits, reviews, disputes and video. Admin dashboard (Next.js) |
+| Arpita Majumder<br>[@arpita1-1](https://github.com/arpita1-1) | UI/UX Designer + Frontend Developer | UI/UX design and Figma prototype. App foundation, sign-in screens, navigation, profiles, skills, search, filters and matching screens. Contributes to state management and a consistent design |
+| Hrittika Dutta<br>[@hrittikadutta85-gif](https://github.com/hrittikadutta85-gif) | Backend Developer | NestJS foundation, sign-in with JWT, university email verification. User, university, profile and skill APIs. Validation, database, security and API integration |
+| Atanu Dewanjee<br>[@Atanu-dewanjee](https://github.com/Atanu-dewanjee) | Backend Developer + QA Engineer | Matching, request, booking and session APIs. Socket.IO chat, notifications, background jobs, credits, reviews, disputes, admin APIs and LiveKit. Contributes to API tests, integration tests and debugging |
 
 ## Open-source software
 
