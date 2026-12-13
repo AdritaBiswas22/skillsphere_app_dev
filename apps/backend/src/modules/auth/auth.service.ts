@@ -13,6 +13,7 @@ import {
   verifyPassword,
 } from '../../common/security/password-hash.js';
 import { generateSecureToken } from '../../common/security/tokens.js';
+import type { UserRole } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { UniversitiesService } from '../universities/universities.service.js';
@@ -266,10 +267,35 @@ export class AuthService implements OnModuleInit {
   // ─────────────────────────────── Login & sessions ───────────────────────────────
 
   async login(dto: LoginDto, client: ClientInfo): Promise<LoginResponseDto> {
+    return this.startSessionFor(await this.checkCredentials(dto), client);
+  }
+
+  /**
+   * Admin web sign-in (decision N1): the same checks as login, then only an
+   * administrator gets a session. Anyone else is refused before a session
+   * exists, so no refresh token is ever created for them. (The refusal tells a
+   * caller who knows the password nothing the phone login wouldn't.)
+   */
+  async webLogin(dto: LoginDto, client: ClientInfo): Promise<LoginResponseDto> {
+    const user = await this.checkCredentials(dto);
+    if (user.role !== 'ADMIN') {
+      throw new ForbiddenException({
+        message: 'This account can’t use the admin dashboard.',
+        code: AuthErrorCode.ROLE_NOT_ALLOWED,
+      });
+    }
+    return this.startSessionFor(user, client);
+  }
+
+  /** The password, account status and verification checks of every login. */
+  private async checkCredentials(
+    dto: LoginDto,
+  ): Promise<{ id: string; role: UserRole }> {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
       select: {
         id: true,
+        role: true,
         passwordHash: true,
         status: true,
         emailVerifiedAt: true,
@@ -308,7 +334,14 @@ export class AuthService implements OnModuleInit {
       });
     }
 
-    const tokens = await this.sessions.startSession(user.id, client);
+    return { id: user.id, role: user.role };
+  }
+
+  private async startSessionFor(
+    user: { id: string; role: UserRole },
+    client: ClientInfo,
+  ): Promise<LoginResponseDto> {
+    const tokens = await this.sessions.startSession(user.id, user.role, client);
     await this.prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -318,6 +351,14 @@ export class AuthService implements OnModuleInit {
 
   refresh(rawRefreshToken: string, client: ClientInfo): Promise<IssuedTokens> {
     return this.sessions.rotate(rawRefreshToken, client);
+  }
+
+  /** Admin web refresh: like refresh, but ends the session of a former administrator. */
+  webRefresh(
+    rawRefreshToken: string,
+    client: ClientInfo,
+  ): Promise<IssuedTokens> {
+    return this.sessions.rotate(rawRefreshToken, client, { adminOnly: true });
   }
 
   logout(rawRefreshToken: string): Promise<void> {

@@ -1,0 +1,13 @@
+# Signing key of the release APK.
+#
+# Copy this file to key.properties (same folder) and fill in the four values.
+# key.properties and keystore files are ignored by Git: never commit, send or
+# print them. Keep the keystore outside the project, with a backup and its
+# passwords in a password manager: without it, an installed app can't be updated.
+#
+# storeFile: use / also on Windows, e.g. C:/Users/YOU/keys/skillsphere-release.jks
+storeFile=
+storePassword=
+keyAlias=skillsphere
+# The same as storePassword (PKCS12 keystores have one password).
+keyPassword=

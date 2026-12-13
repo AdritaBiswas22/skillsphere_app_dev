@@ -143,6 +143,10 @@ powershell -ExecutionPolicy Bypass -File C:\dev\skillsphere\scripts\start-mailpi
 - If Mailpit isn't running, registration still answers normally and the backend logs `Could not send …`. Use `POST /auth/resend-verification` after starting Mailpit.
 - `tools/mailpit/mailpit.exe` isn't in Git. To reinstall, download `mailpit-windows-amd64.zip` v1.34.0 from https://github.com/axllent/mailpit/releases, check SHA-256 `8f080d41374bf22686606374a0a483c8563c1bf29ae078179792392ff8c911d7`, and extract it to `C:\dev\skillsphere\tools\mailpit\`.
 
+### Background jobs with Redis (optional)
+
+Session reminders and push notifications need Redis. The portable version is in `tools\redis` (git-ignored). Start it with `scripts\start-redis.ps1`, set `REDIS_URL=redis://127.0.0.1:6379` in `apps\backend\.env`, and restart the backend. Without it, everything else works. Push setup: [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
 ### Try the authentication flow yourself
 
 1. Start Mailpit and the backend, and open Swagger at http://localhost:3000/api/docs.
@@ -156,7 +160,7 @@ powershell -ExecutionPolicy Bypass -File C:\dev\skillsphere\scripts\start-mailpi
 
 ```powershell
 npm test               # unit tests
-npm run test:e2e       # end-to-end tests (needs PostgreSQL running)
+npm run test:e2e       # end-to-end tests (needs PostgreSQL and Redis running)
 npm run typecheck
 npm run lint
 npx prettier --check "src/**/*.ts" "test/**/*.ts" "prisma/**/*.ts" prisma.config.ts
@@ -300,7 +304,7 @@ pg_isready -h localhost -p 5432
 - Copied the Android SDK from `%LOCALAPPDATA%\Android\Sdk` to `E:\dev\Android\Sdk` to match the existing `ANDROID_HOME`. Verified: 28,412 files, identical size and hashes.
 - Pointed Android Studio at the new SDK (`%APPDATA%\Google\AndroidStudio2026.2.2\options\android.sdk.path.xml` and `jdk.table.xml`). Backups were saved alongside with the suffix `.bak-2026-12-01`.
 - Installed Android SDK Command-line Tools 23.0 (official zip, SHA-1 verified) into `E:\dev\Android\Sdk\cmdline-tools\latest`.
-- Added the user variable `ANDROID_AVD_HOME` and appended the PostgreSQL `bin` folder to the user `Path`. The previous values are backed up in `%USERPROFILE%\env-backup-2026-12-01.txt`.
+- Added the user variable `ANDROID_AVD_HOME` and appended the PostgreSQL `bin` folder to the user `Path`. The previous values were backed up first.
 - Created the AVD `SkillSphere_Pixel_8`.
 - Installed NDK 28.2.13676358 (required by Flutter's Android build). Gradle auto-installed Android SDK Platform 36.
 - Verified a sample Flutter app builds, installs and runs on `SkillSphere_Pixel_8`.

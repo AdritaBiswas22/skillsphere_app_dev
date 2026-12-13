@@ -12,8 +12,11 @@ import '../../../shared/widgets/async_views.dart';
 import '../../../shared/widgets/feedback.dart';
 import '../../../shared/widgets/form_fields.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../credits/data/credit_models.dart';
+import '../../credits/presentation/widgets/credit_widgets.dart';
 import '../../profile/application/profile_providers.dart';
 import '../../profile/data/profile_models.dart';
+import '../../profile/presentation/widgets/profile_widgets.dart';
 import '../../sessions/presentation/widgets/booking_widgets.dart';
 import '../application/booking_providers.dart';
 import '../data/learning_request_models.dart';
@@ -178,7 +181,7 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
           );
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Request sent to ${widget.profile.displayName}.'),
+          content: Text('Request sent to ${widget.profile.displayName}'),
         ),
       );
       router.pushReplacement(Routes.learningRequest(request.id));
@@ -258,6 +261,10 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
                 }),
                 onDurationChanged: (m) => setState(() => _duration = m),
               ),
+              _Price(
+                minutes: _duration,
+                teacherName: widget.profile.displayName,
+              ),
               const SizedBox(height: AppSpacing.lg),
               AppTextField(
                 controller: _location,
@@ -299,4 +306,39 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
       ],
     );
   }
+}
+
+/// What the session will cost, once credits are launched.
+class _Price extends StatelessWidget {
+  const _Price({required this.minutes, required this.teacherName});
+
+  final int minutes;
+  final String teacherName;
+
+  @override
+  Widget build(BuildContext context) => CreditsGate(
+    builder: (context, credits) {
+      final price = credits.priceOf(minutes);
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
+        child: Column(
+          key: const Key('request.price'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InfoRow(
+              icon: Icons.toll_outlined,
+              label: 'Price (${formatCredits(credits.pricePerHour)} per hour)',
+              value: formatCredits(price),
+            ),
+            Text(
+              'You have ${formatCredits(credits.available)} available. '
+              'Sending the request is free: the price is reserved only when '
+              '$teacherName accepts.',
+            ),
+            NotEnoughCreditsWarning(amount: price),
+          ],
+        ),
+      );
+    },
+  );
 }

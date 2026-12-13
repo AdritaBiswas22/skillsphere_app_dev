@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.validation.js';
 import type {
@@ -14,6 +19,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthErrorCode, type ClientInfo } from './auth.types.js';
+import { adminSessionEnd, sessionLifetimes } from './session-policy.js';
 
 /** Either the main client or a transaction, so callers can include us in their transaction. */
 type Db = Prisma.TransactionClient;
@@ -30,7 +36,16 @@ export interface IssuedTokens {
 type RotationOutcome =
   | { kind: 'ok'; tokens: IssuedTokens }
   | { kind: 'reuse'; userId: string; familyId: string }
+  | { kind: 'not-admin'; userId: string; familyId: string }
   | { kind: 'invalid' };
+
+export interface RotateOptions {
+  /**
+   * Admin web sign-in: the account must still be an administrator. If it
+   * isn't, the session is ended (revoked) instead of renewed.
+   */
+  adminOnly?: boolean;
+}
 
 /**
  * Login sessions and refresh tokens.
@@ -55,22 +70,31 @@ export class SessionService {
       config.get('REFRESH_TOKEN_TTL_DAYS', { infer: true }) * 86_400_000;
   }
 
-  /** Starts a new session (login). */
+  /** Starts a new session (login). The role decides the lifetimes (session-policy.ts). */
   startSession(
     userId: string,
+    role: UserRole,
     client: ClientInfo,
     db: Db = this.prisma,
   ): Promise<IssuedTokens> {
-    return this.issue(userId, randomUUID(), client, db);
+    const now = new Date();
+    return this.issue(
+      { userId, familyId: randomUUID(), role, now, sessionStartedAt: now },
+      client,
+      db,
+    );
   }
 
   /**
    * Exchanges a refresh token for a new access + refresh token.
    * Everything happens in one transaction; the session is revoked on reuse.
+   * An administrator's session never gets past its fixed end (8 hours), on
+   * whichever route it is refreshed.
    */
   async rotate(
     rawRefreshToken: string,
     client: ClientInfo,
+    options: RotateOptions = {},
   ): Promise<IssuedTokens> {
     const now = new Date();
     // Errors are returned (not thrown) from the transaction so that the
@@ -86,7 +110,9 @@ export class SessionService {
             expiresAt: true,
             revokedAt: true,
             revokedReason: true,
-            user: { select: { status: true, emailVerifiedAt: true } },
+            user: {
+              select: { status: true, emailVerifiedAt: true, role: true },
+            },
           },
         });
         if (!current) return { kind: 'invalid' };
@@ -112,6 +138,42 @@ export class SessionService {
           return { kind: 'invalid' };
         }
 
+        const { role } = current.user;
+        if (options.adminOnly && role !== 'ADMIN') {
+          // No longer an administrator: end the session rather than renew it.
+          await this.revokeFamily(tx, current.familyId, 'LOGOUT', now);
+          return {
+            kind: 'not-admin',
+            userId: current.userId,
+            familyId: current.familyId,
+          };
+        }
+
+        let sessionStartedAt = now;
+        if (role === 'ADMIN') {
+          // The session began with its first token. This also covers sessions
+          // started before the limit existed, or while the account was a student.
+          const first = await tx.refreshToken.aggregate({
+            where: { familyId: current.familyId },
+            _min: { createdAt: true },
+          });
+          sessionStartedAt = first._min.createdAt ?? now;
+          if (adminSessionEnd(sessionStartedAt) <= now) {
+            // Fixed end reached: let every token of the session expire now, so
+            // its access tokens stop working at once too (the guard needs an
+            // unexpired refresh token).
+            await tx.refreshToken.updateMany({
+              where: {
+                familyId: current.familyId,
+                revokedAt: null,
+                expiresAt: { gt: now },
+              },
+              data: { expiresAt: now },
+            });
+            return { kind: 'invalid' };
+          }
+        }
+
         // Claim the token. If a parallel request already rotated it, count is 0.
         const claimed = await tx.refreshToken.updateMany({
           where: { id: current.id, revokedAt: null },
@@ -129,8 +191,13 @@ export class SessionService {
         return {
           kind: 'ok',
           tokens: await this.issue(
-            current.userId,
-            current.familyId,
+            {
+              userId: current.userId,
+              familyId: current.familyId,
+              role,
+              now,
+              sessionStartedAt,
+            },
             client,
             tx,
           ),
@@ -139,6 +206,15 @@ export class SessionService {
     );
 
     if (outcome.kind === 'ok') return outcome.tokens;
+    if (outcome.kind === 'not-admin') {
+      this.logger.warn(
+        `Admin web session ended: the account is no longer an administrator (user ${outcome.userId}, session ${outcome.familyId})`,
+      );
+      throw new ForbiddenException({
+        message: 'This account can’t use the admin dashboard.',
+        code: AuthErrorCode.ROLE_NOT_ALLOWED,
+      });
+    }
     if (outcome.kind === 'reuse') {
       this.logger.warn(
         `Refresh token reuse detected (user ${outcome.userId}, session ${outcome.familyId}); session revoked`,
@@ -206,29 +282,49 @@ export class SessionService {
   }
 
   private async issue(
-    userId: string,
-    familyId: string,
+    session: {
+      userId: string;
+      familyId: string;
+      role: UserRole;
+      now: Date;
+      sessionStartedAt: Date;
+    },
     client: ClientInfo,
     db: Db,
   ): Promise<IssuedTokens> {
+    const { userId, familyId, role, now } = session;
+    const lifetimes = sessionLifetimes({
+      role,
+      now,
+      sessionStartedAt: session.sessionStartedAt,
+      accessTtlSeconds: this.accessTokens.ttlSeconds,
+      refreshTtlMs: this.refreshTtlMs,
+    });
     const refreshToken = generateSecureToken();
-    const refreshTokenExpiresAt = new Date(Date.now() + this.refreshTtlMs);
     await db.refreshToken.create({
       data: {
         userId,
         familyId,
         tokenHash: hashToken(refreshToken),
-        expiresAt: refreshTokenExpiresAt,
+        expiresAt: lifetimes.refreshExpiresAt,
         userAgent: client.userAgent?.slice(0, 255) ?? null,
         ipAddress: client.ipAddress ?? null,
+        // An administrator's fixed end is counted from the first token's
+        // created_at, so it uses the same clock as the expiry computed here.
+        // Students' rows keep the database's default.
+        ...(role === 'ADMIN' ? { createdAt: now } : {}),
       },
     });
     return {
       tokenType: 'Bearer',
-      accessToken: await this.accessTokens.sign(userId, familyId),
-      accessTokenExpiresIn: this.accessTokens.ttlSeconds,
+      accessToken: await this.accessTokens.sign(
+        userId,
+        familyId,
+        lifetimes.accessTtlSeconds,
+      ),
+      accessTokenExpiresIn: lifetimes.accessTtlSeconds,
       refreshToken,
-      refreshTokenExpiresAt,
+      refreshTokenExpiresAt: lifetimes.refreshExpiresAt,
     };
   }
 

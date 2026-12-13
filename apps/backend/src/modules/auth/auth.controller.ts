@@ -41,7 +41,7 @@ import {
 } from './dto/auth-responses.dto.js';
 import { ACCOUNT_THROTTLER, AUTH_THROTTLER, RateLimit } from './rate-limit.js';
 
-function clientInfo(req: Request): ClientInfo {
+export function clientInfo(req: Request): ClientInfo {
   return {
     userAgent: req.get('user-agent') ?? undefined,
     ipAddress: req.ip ?? undefined,

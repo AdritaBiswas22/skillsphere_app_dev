@@ -139,6 +139,11 @@ export class LearningRequestDto {
   @ApiProperty({ format: 'date-time', description: 'UTC' })
   proposedEndsAt!: Date;
   @ApiProperty() durationMinutes!: number;
+  @ApiProperty({
+    description:
+      'Price in learning credits, reserved when the request is accepted. 0 = free.',
+  })
+  creditCost!: number;
   @ApiProperty({ example: 'Europe/London' }) timezone!: string;
   @ApiProperty({ nullable: true, type: String }) location!: string | null;
   @ApiProperty({

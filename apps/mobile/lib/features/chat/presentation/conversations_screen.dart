@@ -7,6 +7,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/clock.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../../shared/widgets/student_avatar.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../discovery/presentation/widgets/paged_list_footer.dart';
 import '../application/conversations_controller.dart';
@@ -144,7 +145,11 @@ class ConversationTile extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            ChatAvatar(name: name, radius: 24),
+            StudentAvatar(
+              name: name,
+              imageUrl: conversation.participant.avatarUrl,
+              radius: 24,
+            ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(

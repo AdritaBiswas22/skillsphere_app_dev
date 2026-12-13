@@ -24,9 +24,20 @@ async function bootstrap(): Promise<void> {
 
   const config = app.get<ConfigService<Env, true>>(ConfigService);
   const port = config.get('PORT', { infer: true });
-  await app.listen(port);
+  const host = config.get('LISTEN_HOST', { infer: true });
+  await (host ? app.listen(port, host) : app.listen(port));
 
   const logger = new Logger('Bootstrap');
+  if (isProduction && config.get('TRUST_PROXY_HOPS', { infer: true }) === 0) {
+    logger.warn(
+      'TRUST_PROXY_HOPS is 0. Behind a hosting provider all clients then share one rate limit.',
+    );
+  }
+  if (isProduction && !config.get('CLOUDINARY_CLOUD_NAME', { infer: true })) {
+    logger.warn(
+      'Profile pictures are files on this server. They are lost if its disk is not kept.',
+    );
+  }
   logger.log(`API ready at http://localhost:${port}/${API_PREFIX}`);
   if (config.get('SWAGGER_ENABLED', { infer: true })) {
     logger.log(`Swagger docs at http://localhost:${port}/${SWAGGER_PATH}`);

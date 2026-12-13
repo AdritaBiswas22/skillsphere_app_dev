@@ -6,6 +6,7 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/errors/friendly_error.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/utils/date_time_format.dart';
+import '../../credits/data/credit_models.dart';
 import '../../sessions/presentation/widgets/booking_widgets.dart';
 import '../application/booking_providers.dart';
 import '../data/learning_request_models.dart';
@@ -25,7 +26,9 @@ abstract final class RequestActionFlows {
       message:
           'This books a ${request.skill.name} session with ${request.requester.displayName} on '
           '${BookingFormat.range(context, request.proposedStartsAt, request.proposedEndsAt)}. '
-          'It will appear in both of your sessions.',
+          'It will appear in both of your sessions.'
+          '${request.creditCost == 0 ? '' : ' ${request.requester.displayName} pays ${formatCredits(request.creditCost)}, '
+                    'which stay held until the session is completed.'}',
       confirmLabel: 'Accept',
       confirmKey: const Key('acceptRequest.confirm'),
     );

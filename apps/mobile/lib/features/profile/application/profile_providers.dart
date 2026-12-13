@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/api_exception.dart';
@@ -43,6 +46,27 @@ class ProfileActions {
       await _ref.read(authControllerProvider.notifier).refreshUser();
     }
     return saved;
+  }
+
+  /// Uploads a new profile picture. If it fails, the server keeps the old one.
+  Future<void> uploadAvatar(
+    Uint8List png, {
+    ProgressCallback? onProgress,
+    CancelToken? cancelToken,
+  }) async => _showNewAvatar(
+    await _ref
+        .read(profileRepositoryProvider)
+        .uploadAvatar(png, onProgress: onProgress, cancelToken: cancelToken),
+  );
+
+  Future<void> removeAvatar() async =>
+      _showNewAvatar(await _ref.read(profileRepositoryProvider).removeAvatar());
+
+  Future<void> _showNewAvatar(MyProfile saved) async {
+    _ref.invalidate(myProfileProvider);
+    _ref.invalidate(publicProfileProvider(saved.userId));
+    // The home screen shows the signed-in user's picture.
+    await _ref.read(authControllerProvider.notifier).refreshUser();
   }
 }
 

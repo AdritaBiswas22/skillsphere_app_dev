@@ -190,6 +190,17 @@ model User {
   conversationsAsHigh Conversation[] @relation("ConversationUserHigh")
   sentMessages        Message[]      @relation("MessageSender")
 
+  // Notifications (Phase 10).
+  notifications Notification[]
+  deviceTokens  DeviceToken[]
+
+  creditTransactions CreditTransaction[]
+  disputedSessions   LearningSession[]   @relation("LearningSessionDisputer")
+  resolvedDisputes   LearningSession[]   @relation("LearningSessionDisputeResolver")
+  adminActions       AdminAuditLog[]
+  writtenReviews     Review[]            @relation("ReviewReviewer")
+  receivedReviews    Review[]            @relation("ReviewReviewee")
+
   @@index([universityId])
   @@index([status])
   @@map("users")
@@ -395,6 +406,8 @@ model LearningRequest {
   /// Optional note from the recipient when rejecting.
   responseMessage  String?               @map("response_message") @db.VarChar(300)
   respondedAt      DateTime?             @map("responded_at") @db.Timestamptz(3)
+  /// false = sent before the Phase 11 launch: free, also when accepted later. Never changes.
+  usesCredits      Boolean               @default(true) @map("uses_credits")
   cancelledAt      DateTime?             @map("cancelled_at") @db.Timestamptz(3)
   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -422,42 +435,61 @@ model LearningRequest {
 /// A reschedule is a proposal stored on the row; the agreed time only changes
 /// when the other participant accepts it.
 model LearningSession {
-  id                 String                @id @default(uuid(7)) @db.Uuid
-  requestId          String                @unique @map("request_id") @db.Uuid
-  teacherId          String                @map("teacher_id") @db.Uuid
-  learnerId          String                @map("learner_id") @db.Uuid
-  skillId            String                @map("skill_id") @db.Uuid
+  id                    String                @id @default(uuid(7)) @db.Uuid
+  requestId             String                @unique @map("request_id") @db.Uuid
+  teacherId             String                @map("teacher_id") @db.Uuid
+  learnerId             String                @map("learner_id") @db.Uuid
+  skillId               String                @map("skill_id") @db.Uuid
   /// Agreed time, stored in UTC.
-  startsAt           DateTime              @map("starts_at") @db.Timestamptz(3)
-  endsAt             DateTime              @map("ends_at") @db.Timestamptz(3)
+  startsAt              DateTime              @map("starts_at") @db.Timestamptz(3)
+  endsAt                DateTime              @map("ends_at") @db.Timestamptz(3)
   /// IANA time zone the time was agreed in (for display).
-  timezone           String                @db.VarChar(64)
-  location           String?               @db.VarChar(200)
-  status             LearningSessionStatus @default(SCHEDULED)
+  timezone              String                @db.VarChar(64)
+  location              String?               @db.VarChar(200)
+  status                LearningSessionStatus @default(SCHEDULED)
   /// Open reschedule proposal (all set or all empty).
-  proposedStartsAt   DateTime?             @map("proposed_starts_at") @db.Timestamptz(3)
-  proposedEndsAt     DateTime?             @map("proposed_ends_at") @db.Timestamptz(3)
-  proposedTimezone   String?               @map("proposed_timezone") @db.VarChar(64)
-  proposedById       String?               @map("proposed_by_id") @db.Uuid
-  proposedAt         DateTime?             @map("proposed_at") @db.Timestamptz(3)
-  cancelledById      String?               @map("cancelled_by_id") @db.Uuid
-  cancelledAt        DateTime?             @map("cancelled_at") @db.Timestamptz(3)
-  cancellationReason String?               @map("cancellation_reason") @db.VarChar(300)
-  completedById      String?               @map("completed_by_id") @db.Uuid
-  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(3)
-  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  proposedStartsAt      DateTime?             @map("proposed_starts_at") @db.Timestamptz(3)
+  proposedEndsAt        DateTime?             @map("proposed_ends_at") @db.Timestamptz(3)
+  proposedTimezone      String?               @map("proposed_timezone") @db.VarChar(64)
+  proposedById          String?               @map("proposed_by_id") @db.Uuid
+  proposedAt            DateTime?             @map("proposed_at") @db.Timestamptz(3)
+  cancelledById         String?               @map("cancelled_by_id") @db.Uuid
+  cancelledAt           DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason    String?               @map("cancellation_reason") @db.VarChar(300)
+  completedById         String?               @map("completed_by_id") @db.Uuid
+  completedAt           DateTime?             @map("completed_at") @db.Timestamptz(3)
+  /// 1 credit = 1 hour. 0 = free: its request is from before the Phase 11 launch.
+  creditCost            Decimal               @default(0) @map("credit_cost") @db.Decimal(10, 3)
+  learnerConfirmedAt    DateTime?             @map("learner_confirmed_at") @db.Timestamptz(3)
+  teacherConfirmedAt    DateTime?             @map("teacher_confirmed_at") @db.Timestamptz(3)
+  disputedAt            DateTime?             @map("disputed_at") @db.Timestamptz(3)
+  disputedById          String?               @map("disputed_by_id") @db.Uuid
+  disputeReason         String?               @map("dispute_reason") @db.VarChar(500)
+  /// Set once, by an administrator, together with the final status and the
+  /// credits (see docs/phase-12). All four or none.
+  disputeResolvedAt     DateTime?             @map("dispute_resolved_at") @db.Timestamptz(3)
+  disputeResolvedById   String?               @map("dispute_resolved_by_id") @db.Uuid
+  disputeOutcome        DisputeOutcome?       @map("dispute_outcome")
+  /// Shown to both participants.
+  disputeResolutionNote String?               @map("dispute_resolution_note") @db.VarChar(1000)
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   /// Composite foreign key: (request_id, learner_id, teacher_id, skill_id) must
   /// match (id, requester_id, recipient_id, skill_id) of an existing request, so a
   /// session can never name different people or a different skill than its request.
-  request     LearningRequest @relation(fields: [requestId, learnerId, teacherId, skillId], references: [id, requesterId, recipientId, skillId], onDelete: Restrict, onUpdate: Restrict, map: "learning_sessions_request_fkey")
-  teacher     User            @relation("LearningSessionTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
-  learner     User            @relation("LearningSessionLearner", fields: [learnerId], references: [id], onDelete: Restrict)
-  skill       Skill           @relation(fields: [skillId], references: [id], onDelete: Restrict)
-  proposedBy  User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
-  cancelledBy User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
-  completedBy User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  request           LearningRequest @relation(fields: [requestId, learnerId, teacherId, skillId], references: [id, requesterId, recipientId, skillId], onDelete: Restrict, onUpdate: Restrict, map: "learning_sessions_request_fkey")
+  teacher           User            @relation("LearningSessionTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  learner           User            @relation("LearningSessionLearner", fields: [learnerId], references: [id], onDelete: Restrict)
+  skill             Skill           @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  proposedBy        User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  cancelledBy       User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  completedBy       User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  disputedBy        User?           @relation("LearningSessionDisputer", fields: [disputedById], references: [id], onDelete: Restrict)
+  disputeResolvedBy User?           @relation("LearningSessionDisputeResolver", fields: [disputeResolvedById], references: [id], onDelete: Restrict)
+
+  creditTransactions CreditTransaction[]
+  reviews            Review[]
 
   /// Required by Prisma for the one-to-one composite relation above. Logically
   /// implied by the unique request_id (kept for clarity).
@@ -466,6 +498,8 @@ model LearningSession {
   @@index([teacherId, startsAt])
   @@index([learnerId, startsAt])
   @@index([status, startsAt])
+  /// The administrators' list of open disputes.
+  @@index([disputedAt], where: raw("disputed_at IS NOT NULL AND dispute_resolved_at IS NULL"), map: "learning_sessions_open_disputes_idx")
   @@map("learning_sessions")
 }
 
@@ -531,4 +565,188 @@ model Message {
   /// De-duplication of retries from the same sender.
   @@unique([senderId, clientMessageId])
   @@map("messages")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notifications (Phase 10)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// What happened. The type also says what `entityId` points to:
+/// LEARNING_REQUEST_* -> learning request, SESSION_* -> session, CHAT_MESSAGE -> conversation.
+enum NotificationType {
+  LEARNING_REQUEST_RECEIVED
+  LEARNING_REQUEST_ACCEPTED
+  LEARNING_REQUEST_DECLINED
+  SESSION_BOOKED
+  SESSION_CANCELLED
+  SESSION_REMINDER
+  CHAT_MESSAGE
+  SESSION_RESCHEDULE
+  SESSION_COMPLETION
+  SESSION_DISPUTE
+  SESSION_DISPUTE_RESOLVED
+
+  @@map("notification_type")
+}
+
+/// Phone platform of a push-notification token.
+enum DevicePlatform {
+  ANDROID
+  IOS
+
+  @@map("device_platform")
+}
+
+/// One entry in a student's notification centre.
+model Notification {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  /// The recipient (never the student who caused it).
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String           @db.VarChar(120)
+  body      String           @db.VarChar(300)
+  /// The request, session or conversation to open (see NotificationType). No
+  /// foreign key: it points to different tables.
+  entityId  String           @map("entity_id") @db.Uuid
+  /// Names the event, e.g. "request-received:<id>". Unique per recipient, so the
+  /// same event can never notify twice (retried jobs, parallel workers).
+  dedupeKey String           @map("dedupe_key") @db.VarChar(150)
+  /// Null = unread.
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  /// "My notifications, newest first".
+  @@index([userId, createdAt])
+  /// Unread badge.
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// A phone that can receive push notifications (Firebase Cloud Messaging).
+model DeviceToken {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  /// The login session (refresh_tokens.family_id) that registered it. Pushes are
+  /// only sent while that session is active, so signing out stops them at once.
+  sessionId String         @unique @map("session_id") @db.Uuid
+  /// The app's Firebase installation ID. Globally unique: a phone belongs to
+  /// whoever signed in on it last.
+  token     String         @unique @db.VarChar(512)
+  platform  DevicePlatform
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Learning credits and reviews (Phase 11)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CreditTransactionType {
+  /// 10 credits for every student, once.
+  INITIAL_GRANT
+  /// Available -> held: a session was booked, or became longer.
+  RESERVATION
+  /// Held -> available: the session became shorter.
+  RELEASE
+  /// Held -> available: the session was cancelled.
+  REFUND
+  /// The learner's held credits are paid out.
+  SETTLEMENT
+  /// The teacher receives them.
+  TRANSFER
+
+  @@map("credit_transaction_type")
+}
+
+/// Permanent credit history. Available credits = SUM(available_change), held
+/// credits = SUM(held_change): there is no balance column that could drift.
+model CreditTransaction {
+  id              String                @id @default(uuid(7)) @db.Uuid
+  userId          String                @map("user_id") @db.Uuid
+  sessionId       String?               @map("session_id") @db.Uuid
+  type            CreditTransactionType
+  availableChange Decimal               @map("available_change") @db.Decimal(10, 3)
+  heldChange      Decimal               @map("held_change") @db.Decimal(10, 3)
+  /// The same event can't be stored twice.
+  idempotencyKey  String                @map("idempotency_key") @db.VarChar(150)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session LearningSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([sessionId])
+  @@map("credit_transactions")
+}
+
+/// One per participant of a completed session, about the other one. Not editable.
+model Review {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  sessionId  String   @map("session_id") @db.Uuid
+  reviewerId String   @map("reviewer_id") @db.Uuid
+  revieweeId String   @map("reviewee_id") @db.Uuid
+  rating     Int      @db.SmallInt
+  comment    String?  @db.VarChar(1000)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session  LearningSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  reviewer User            @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  reviewee User            @relation("ReviewReviewee", fields: [revieweeId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, reviewerId])
+  @@index([revieweeId, createdAt])
+  @@map("reviews")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Phase 12: administration
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// How an administrator decided a dispute.
+enum DisputeOutcome {
+  /// Everything back to the learner; the session is CANCELLED.
+  LEARNER_REFUNDED
+  /// Half to each; the session is COMPLETED.
+  SPLIT
+  /// Everything to the teacher; the session is COMPLETED.
+  TEACHER_PAID
+
+  @@map("dispute_outcome")
+}
+
+/// Kinds of administrative actions in the audit log.
+enum AdminAction {
+  DISPUTE_RESOLVED
+
+  @@map("admin_action")
+}
+
+/// Permanent record of administrative actions: only administrators write it,
+/// nobody changes or deletes it (database triggers).
+model AdminAuditLog {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  adminId   String      @map("admin_id") @db.Uuid
+  action    AdminAction
+  /// The changed record (for DISPUTE_RESOLVED: the learning session).
+  targetId  String      @map("target_id") @db.Uuid
+  /// A snapshot of the decision. Never secrets.
+  details   Json        @default("{}")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@unique([targetId], where: raw("action = 'DISPUTE_RESOLVED'"), map: "admin_audit_log_one_dispute_decision_key")
+  @@index([createdAt])
+  @@index([adminId, createdAt])
+  @@index([targetId])
+  @@map("admin_audit_log")
 }

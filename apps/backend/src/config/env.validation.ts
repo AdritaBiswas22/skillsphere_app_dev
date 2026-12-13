@@ -14,6 +14,8 @@ const baseEnvSchema = z.object({
 
   /** Port the HTTP server listens on. */
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /** Network address it listens on, e.g. 127.0.0.1 for this computer only. Empty = all. */
+  LISTEN_HOST: z.string().optional(),
 
   /** PostgreSQL connection string. Secret - lives only in .env. */
   DATABASE_URL: z
@@ -41,6 +43,15 @@ const baseEnvSchema = z.object({
   /** Rate limiting: at most THROTTLE_LIMIT requests per THROTTLE_TTL_MS per client. */
   THROTTLE_TTL_MS: z.coerce.number().int().positive().default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
+
+  /**
+   * How many proxies stand between the internet and this server. 0 = none:
+   * clients connect directly (local development) and forwarded headers are
+   * ignored. Behind a hosting provider this must be the exact number: too low
+   * makes all clients share one rate limit, too high lets a client fake its
+   * address with `X-Forwarded-For`.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 
   /** How long the health check waits for the database before reporting it down. */
   HEALTH_DB_TIMEOUT_MS: z.coerce.number().int().positive().default(3_000),
@@ -102,6 +113,62 @@ const baseEnvSchema = z.object({
     .default('SkillSphere <no-reply@skillsphere.example>'),
   /** Start of the links in emails, e.g. {base}/verify-email?token=... (the mobile app opens these in Phase 5). */
   EMAIL_LINK_BASE_URL: z.url().default('https://app.skillsphere.example'),
+
+  // ── Notifications ───────────────────────────────────────────────────────────
+
+  /** Redis for background jobs (push notifications, session reminders). Empty = jobs are off. */
+  REDIS_URL: z
+    .string()
+    .refine(
+      (v) => v === '' || /^rediss?:\/\//.test(v),
+      'REDIS_URL must start with redis:// or rediss://',
+    )
+    .optional(),
+  /**
+   * After the Phase 12 launch: at startup and every minute, send dispute
+   * notifications that were lost (e.g. a crash right after a decision). On by
+   * default; the API tests switch it off except where they test it.
+   */
+  NOTIFICATION_CATCH_UP: z.stringbool().default(true),
+  /** Path of the Firebase service-account key (secret file). Empty = push notifications are off. */
+  FIREBASE_SERVICE_ACCOUNT_FILE: z.string().optional(),
+
+  // ── Profile pictures ────────────────────────────────────────────────────────
+
+  /**
+   * Cloudinary account for profile pictures, for servers without a lasting
+   * disk. All three, or none: empty = files in apps/backend/uploads.
+   */
+  CLOUDINARY_CLOUD_NAME: z
+    .string()
+    .regex(/^[\w-]{0,64}$/, 'CLOUDINARY_CLOUD_NAME is only the cloud name')
+    .optional(),
+  CLOUDINARY_API_KEY: z
+    .string()
+    .regex(/^\d*$/, 'CLOUDINARY_API_KEY has digits only')
+    .optional(),
+  /** Secret that signs uploads and deletions. Never leaves the backend. */
+  CLOUDINARY_API_SECRET: z.string().optional(),
+
+  // ── Video classes ───────────────────────────────────────────────────────────
+
+  /** LiveKit project for video classes. All three, or none: empty = video is off. */
+  LIVEKIT_URL: z
+    .string()
+    .refine(
+      (v) => v === '' || v.startsWith('wss://'),
+      'LIVEKIT_URL must start with wss://',
+    )
+    .optional(),
+  LIVEKIT_API_KEY: z.string().optional(),
+  /** Secret that signs the entry tokens. Never leaves the backend. */
+  LIVEKIT_API_SECRET: z
+    .string()
+    .refine(
+      (v) => v === '' || v.length >= 32,
+      'LIVEKIT_API_SECRET is incomplete (it has at least 32 characters)',
+    )
+    .optional(),
 });
 
 /** Rules that involve more than one variable. */
@@ -118,6 +185,25 @@ export const envSchema = baseEnvSchema.superRefine((env, ctx) => {
       message:
         'outside production SMTP_HOST must be localhost (Mailpit), so no real emails are sent during development',
     });
+  }
+  const groups = {
+    LIVEKIT: ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET'],
+    CLOUDINARY: [
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_API_KEY',
+      'CLOUDINARY_API_SECRET',
+    ],
+  } as const;
+  for (const [group, names] of Object.entries(groups)) {
+    const missing = names.filter((name) => !env[name]);
+    if (missing.length === names.length) continue;
+    for (const name of missing) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [name],
+        message: `is missing. Set all three ${group} values, or leave all three empty`,
+      });
+    }
   }
   if (isProduction && env.MAIL_TRANSPORT === 'memory') {
     ctx.addIssue({

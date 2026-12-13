@@ -3,20 +3,28 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CreditsService } from '../credits/credits.service.js';
+import { ifLaunched, LAUNCHED } from '../credits/launch.js';
+import { teacherShareWhenCancelled } from '../credits/price.js';
+import { NotificationEvents } from '../notifications/notification-events.js';
+import { VideoRooms } from '../video/video-rooms.js';
 import {
   hasOverlap,
   isOverlapViolation,
   lockParticipants,
+  lockSession,
   sessionConflict,
 } from './booking-db.js';
 import { sessionWindow } from './booking-time.js';
 import { BookingErrorCode } from './booking.errors.js';
 import type {
   CancelSessionDto,
+  ReportProblemDto,
   RescheduleProposalDto,
   SessionDto,
   SessionListQueryDto,
@@ -37,16 +45,26 @@ const NO_PROPOSAL = {
   proposedAt: null,
 } as const;
 
+const DAY = 24 * 3_600_000;
+
 /**
- * Booked sessions. Lifecycle: SCHEDULED -> COMPLETED (either participant,
- * after the end time) | CANCELLED (either participant). A reschedule is a
+ * Booked sessions. Lifecycle: SCHEDULED -> COMPLETED (both participants
+ * confirmed, or 24 hours after the end) | CANCELLED (either participant, before
+ * the start). A disputed session stays SCHEDULED. A reschedule is a
  * proposal on the session; the agreed time only changes when the OTHER
  * participant accepts it. Every change is a conditional update, so two
  * concurrent actions can never both apply.
  */
 @Injectable()
 export class SessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SessionsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: NotificationEvents,
+    private readonly credits: CreditsService,
+    private readonly videoRooms: VideoRooms,
+  ) {}
 
   async list(
     userId: string,
@@ -136,6 +154,10 @@ export class SessionsService {
         code: BookingErrorCode.SAME_TIME,
       });
     }
+    const repeated =
+      session.proposedById === userId &&
+      session.proposedStartsAt?.getTime() === window.startsAt.getTime() &&
+      session.proposedEndsAt?.getTime() === window.endsAt.getTime();
     // Your own calendar must be free (theirs is checked when they accept).
     if (await hasOverlap(this.prisma, [userId], window, sessionId)) {
       throw sessionConflict('You already have another session at that time.');
@@ -153,11 +175,14 @@ export class SessionsService {
         proposedEndsAt: window.endsAt,
         proposedTimezone: dto.timezone,
         proposedById: userId,
-        proposedAt: now,
+        // Sending the same proposal again doesn't make it a new one.
+        proposedAt: repeated ? session.proposedAt : now,
       },
     });
     if (count === 0) return this.refuseStale(userId, sessionId, now);
-    return this.get(userId, sessionId, now);
+    const proposed = await this.get(userId, sessionId, now);
+    await this.events.rescheduleProposed(proposed);
+    return proposed;
   }
 
   /**
@@ -171,66 +196,87 @@ export class SessionsService {
     now: Date = new Date(),
   ): Promise<SessionDto> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const session = await this.findForParticipant(tx, userId, sessionId);
-        this.assertChangeable(session, now);
-        const proposal = this.requireProposal(session);
-        if (proposal.proposedById === userId) {
-          throw new ForbiddenException({
-            message: 'The other participant has to confirm your proposal.',
-            code: BookingErrorCode.NOT_PROPOSAL_RECIPIENT,
-          });
-        }
-        if (proposal.startsAt.getTime() <= now.getTime()) {
-          throw new BadRequestException({
-            message:
-              'The proposed time has already passed. Decline it and propose a new one.',
-            code: BookingErrorCode.INVALID_SESSION_TIME,
-          });
-        }
+      const { moved, proposedAt } = await this.prisma.$transaction(
+        async (tx) => {
+          const session = await this.findForParticipant(tx, userId, sessionId);
+          this.assertChangeable(session, now);
+          const proposal = this.requireProposal(session);
+          if (proposal.proposedById === userId) {
+            throw new ForbiddenException({
+              message: 'The other participant has to confirm your proposal.',
+              code: BookingErrorCode.NOT_PROPOSAL_RECIPIENT,
+            });
+          }
+          if (proposal.startsAt.getTime() <= now.getTime()) {
+            throw new BadRequestException({
+              message:
+                'The proposed time has already passed. Decline it and propose a new one.',
+              code: BookingErrorCode.INVALID_SESSION_TIME,
+            });
+          }
 
-        await lockParticipants(tx, session.teacherId, session.learnerId);
-        const window = { startsAt: proposal.startsAt, endsAt: proposal.endsAt };
-        if (
-          await hasOverlap(
-            tx,
-            [session.teacherId, session.learnerId],
-            window,
-            sessionId,
-          )
-        ) {
-          throw sessionConflict(
-            'The proposed time overlaps another session for one of you.',
-          );
-        }
-
-        // Only applies if nothing changed since we read it (no withdraw/replace/cancel in between).
-        const { count } = await tx.learningSession.updateMany({
-          where: {
-            id: sessionId,
-            status: 'SCHEDULED',
-            proposedById: proposal.proposedById,
-            proposedAt: proposal.proposedAt,
-          },
-          data: {
+          await lockParticipants(tx, session.teacherId, session.learnerId);
+          const window = {
             startsAt: proposal.startsAt,
             endsAt: proposal.endsAt,
-            timezone: proposal.timezone,
-            ...NO_PROPOSAL,
-          },
-        });
-        if (count === 0) {
-          throw new ConflictException({
-            message: 'The proposal changed in the meantime. Please refresh.',
-            code: BookingErrorCode.NO_RESCHEDULE_PROPOSAL,
+          };
+          if (
+            await hasOverlap(
+              tx,
+              [session.teacherId, session.learnerId],
+              window,
+              sessionId,
+            )
+          ) {
+            throw sessionConflict(
+              'The proposed time overlaps another session for one of you.',
+            );
+          }
+
+          const cost = await this.credits.sessionCost(
+            tx,
+            session.requestId,
+            window,
+          );
+          // Only applies if nothing changed since we read it (no withdraw/replace/cancel in between).
+          const { count } = await tx.learningSession.updateMany({
+            where: {
+              id: sessionId,
+              status: 'SCHEDULED',
+              proposedById: proposal.proposedById,
+              proposedAt: proposal.proposedAt,
+            },
+            data: {
+              startsAt: proposal.startsAt,
+              endsAt: proposal.endsAt,
+              timezone: proposal.timezone,
+              ...ifLaunched({ creditCost: cost }),
+              ...NO_PROPOSAL,
+            },
           });
-        }
-        return toSessionDto(
-          await this.findForParticipant(tx, userId, sessionId),
-          userId,
-          now,
-        );
-      });
+          if (count === 0) {
+            throw new ConflictException({
+              message: 'The proposal changed in the meantime. Please refresh.',
+              code: BookingErrorCode.NO_RESCHEDULE_PROPOSAL,
+            });
+          }
+          // Too expensive? Then everything above is rolled back.
+          await this.credits.hold(
+            tx,
+            session,
+            cost,
+            `reschedule:${sessionId}:${proposal.proposedAt.getTime()}`,
+          );
+          const row = await this.findForParticipant(tx, userId, sessionId);
+          return {
+            moved: toSessionDto(row, userId, now),
+            proposedAt: proposal.proposedAt,
+          };
+        },
+      );
+      this.videoRooms.check();
+      await this.events.rescheduleAccepted(moved, proposedAt);
+      return moved;
     } catch (error) {
       if (isOverlapViolation(error)) throw sessionConflict();
       throw error;
@@ -255,7 +301,9 @@ export class SessionsService {
         code: BookingErrorCode.NOT_PROPOSAL_RECIPIENT,
       });
     }
-    return this.clearProposal(userId, session, proposal, now);
+    const declined = await this.clearProposal(userId, session, proposal, now);
+    await this.events.rescheduleDeclined(declined, proposal);
+    return declined;
   }
 
   /** The proposer withdraws their own proposal. */
@@ -277,62 +325,168 @@ export class SessionsService {
         code: BookingErrorCode.NOT_PROPOSER,
       });
     }
-    return this.clearProposal(userId, session, proposal, now);
+    const kept = await this.clearProposal(userId, session, proposal, now);
+    this.events.rescheduleWithdrawn(kept);
+    return kept;
   }
 
-  /** Either participant cancels a SCHEDULED session (it disappears from both upcoming lists). */
+  /**
+   * Either participant cancels a SCHEDULED session before it starts. The learner
+   * gets the credits back, but only half when cancelling in the last 24 hours
+   * before the agreed start: the teacher gets the other half.
+   */
   async cancel(
     userId: string,
     sessionId: string,
     dto: CancelSessionDto,
     now: Date = new Date(),
   ): Promise<SessionDto> {
-    await this.findForParticipant(this.prisma, userId, sessionId);
-    const { count } = await this.prisma.learningSession.updateMany({
-      where: { id: sessionId, status: 'SCHEDULED' },
-      data: {
-        status: 'CANCELLED',
-        cancelledById: userId,
-        cancelledAt: now,
-        cancellationReason: dto.reason ?? null,
-        ...NO_PROPOSAL,
-      },
+    const cancelled = await this.prisma.$transaction(async (tx) => {
+      await lockSession(tx, sessionId);
+      const session = await this.findForParticipant(tx, userId, sessionId);
+      if (LAUNCHED) this.assertChangeable(session, now);
+      const { count } = await tx.learningSession.updateMany({
+        where: { id: sessionId, status: 'SCHEDULED' },
+        data: {
+          status: 'CANCELLED',
+          cancelledById: userId,
+          cancelledAt: now,
+          cancellationReason: dto.reason ?? null,
+          ...NO_PROPOSAL,
+        },
+      });
+      if (count === 0) throw this.notScheduled(session);
+      const teacherShare = teacherShareWhenCancelled(session, userId, now);
+      await this.credits.settle(tx, session, teacherShare, 'cancel');
+      return this.findForParticipant(tx, userId, sessionId);
     });
-    if (count === 0) return this.refuseStale(userId, sessionId, now);
-    return this.get(userId, sessionId, now);
+    const result = toSessionDto(cancelled, userId, now);
+    this.videoRooms.check();
+    await this.events.sessionCancelled(result);
+    return result;
   }
 
-  /** Either participant marks a SCHEDULED session completed, once its end time has passed. */
+  /**
+   * A participant confirms that an ended session took place. The second
+   * confirmation completes it, and the teacher gets the credits.
+   */
   async complete(
     userId: string,
     sessionId: string,
     now: Date = new Date(),
   ): Promise<SessionDto> {
-    const session = await this.findForParticipant(
-      this.prisma,
-      userId,
-      sessionId,
-    );
-    if (
-      session.status === 'SCHEDULED' &&
-      session.endsAt.getTime() > now.getTime()
-    ) {
-      throw new ConflictException({
-        message: 'A session can be marked completed only after it has ended.',
-        code: BookingErrorCode.SESSION_NOT_ENDED,
+    const confirmed = await this.prisma.$transaction(async (tx) => {
+      await lockSession(tx, sessionId);
+      const session = await this.findForParticipant(tx, userId, sessionId);
+      if (session.status !== 'SCHEDULED') throw this.notScheduled(session);
+      if (session.endsAt.getTime() > now.getTime()) {
+        throw new ConflictException({
+          message: 'A session can be marked completed only after it has ended.',
+          code: BookingErrorCode.SESSION_NOT_ENDED,
+        });
+      }
+      if (session.disputedAt) throw this.disputed();
+      const { confirmedByMe, confirmedByOther } = toSessionDto(session, userId);
+      if (confirmedByMe) return session; // A repeated tap.
+
+      const mine =
+        userId === session.teacherId
+          ? 'teacherConfirmedAt'
+          : 'learnerConfirmedAt';
+      const isComplete = confirmedByOther || !LAUNCHED;
+      await tx.learningSession.updateMany({
+        where: { id: sessionId, status: 'SCHEDULED', endsAt: { lte: now } },
+        data: {
+          ...ifLaunched({ [mine]: now }),
+          ...(isComplete && {
+            status: 'COMPLETED',
+            completedById: userId,
+            completedAt: now,
+            ...NO_PROPOSAL,
+          }),
+        },
       });
-    }
-    const { count } = await this.prisma.learningSession.updateMany({
-      where: { id: sessionId, status: 'SCHEDULED', endsAt: { lte: now } },
-      data: {
-        status: 'COMPLETED',
-        completedById: userId,
-        completedAt: now,
-        ...NO_PROPOSAL,
+      if (isComplete) await this.credits.settle(tx, session, 1, 'complete');
+      return this.findForParticipant(tx, userId, sessionId);
+    });
+    const result = toSessionDto(confirmed, userId, now);
+    await this.events.sessionConfirmed(result);
+    return result;
+  }
+
+  /** Either participant reports a problem. Nothing is paid out until an admin decides. */
+  async reportProblem(
+    userId: string,
+    sessionId: string,
+    dto: ReportProblemDto,
+    now: Date = new Date(),
+  ): Promise<SessionDto> {
+    const disputed = await this.prisma.$transaction(async (tx) => {
+      await lockSession(tx, sessionId);
+      const session = await this.findForParticipant(tx, userId, sessionId);
+      if (session.status !== 'SCHEDULED') throw this.notScheduled(session);
+      if (!LAUNCHED || session.startsAt.getTime() > now.getTime()) {
+        throw new ConflictException({
+          message: 'You can report a problem once the session has started.',
+          code: BookingErrorCode.SESSION_NOT_STARTED,
+        });
+      }
+      if (session.disputedAt) throw this.disputed();
+      await tx.learningSession.updateMany({
+        where: { id: sessionId, status: 'SCHEDULED' },
+        data: ifLaunched({
+          disputedAt: now,
+          disputedById: userId,
+          disputeReason: dto.reason ?? null,
+        }),
+      });
+      return this.findForParticipant(tx, userId, sessionId);
+    });
+    const result = toSessionDto(disputed, userId, now);
+    this.videoRooms.check();
+    await this.events.sessionDisputed(result);
+    return result;
+  }
+
+  /**
+   * Completes every session that ended at least 24 hours ago, unless it is
+   * disputed (see AutoCompletion). Safe to run at any time, also twice at once.
+   */
+  async completeDue(now: Date = new Date()): Promise<void> {
+    if (!LAUNCHED) return;
+    const dayAgo = new Date(now.getTime() - DAY);
+    const due = {
+      status: 'SCHEDULED',
+      startsAt: { lt: dayAgo }, // Implied by the end, but indexed.
+      endsAt: { lte: dayAgo },
+      ...ifLaunched({ disputedAt: null }),
+    } as const;
+    const sessions = await this.prisma.learningSession.findMany({
+      where: due,
+      select: {
+        id: true,
+        teacherId: true,
+        learnerId: true,
+        skill: { select: { name: true } },
       },
     });
-    if (count === 0) return this.refuseStale(userId, sessionId, now);
-    return this.get(userId, sessionId, now);
+    for (const session of sessions) {
+      try {
+        const completed = await this.prisma.$transaction(async (tx) => {
+          await lockSession(tx, session.id);
+          const { count } = await tx.learningSession.updateMany({
+            where: { ...due, id: session.id },
+            data: { status: 'COMPLETED', completedAt: now, ...NO_PROPOSAL },
+          });
+          if (count > 0) await this.credits.settle(tx, session, 1, 'complete');
+          return count > 0;
+        });
+        if (completed) await this.events.sessionAutoCompleted(session);
+      } catch (error) {
+        // The others still complete; this one is tried again next time.
+        this.logger.error(`Session ${session.id} was not completed`, error);
+      }
+    }
   }
 
   // ─────────────────────────────── helpers ───────────────────────────────
@@ -365,7 +519,7 @@ export class SessionsService {
     if (session.startsAt.getTime() <= now.getTime()) {
       throw new ConflictException({
         message:
-          'This session has already started and can no longer be rescheduled.',
+          'This session has already started and can no longer be changed.',
         code: BookingErrorCode.SESSION_ALREADY_STARTED,
       });
     }
@@ -438,6 +592,14 @@ export class SessionsService {
     throw new ConflictException({
       message: 'The session changed in the meantime. Please refresh.',
       code: BookingErrorCode.RESCHEDULE_PENDING_FROM_OTHER,
+    });
+  }
+
+  private disputed(): ConflictException {
+    return new ConflictException({
+      message:
+        'A problem was reported for this session. An administrator has to decide first.',
+      code: BookingErrorCode.SESSION_DISPUTED,
     });
   }
 

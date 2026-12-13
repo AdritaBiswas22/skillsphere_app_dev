@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/api_exception.dart';
 import '../../../core/network/api_guard.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../chat/application/chat_connection.dart';
+import '../../chat/data/chat_models.dart';
+import '../../credits/data/credit_models.dart';
+import '../../credits/data/credits_repository.dart';
 import '../../discovery/application/discovery_providers.dart';
 import '../../discovery/data/discovery_models.dart';
 import '../../profile/application/profile_providers.dart';
+import '../../reviews/data/review_models.dart';
+import '../../reviews/data/reviews_repository.dart';
 import '../../sessions/data/session_models.dart';
 import '../data/bookings_repository.dart';
 import '../data/learning_request_models.dart';
@@ -14,6 +22,32 @@ const _signedOut = ApiException(
   type: ApiErrorType.unauthorized,
   message: 'Please sign in.',
 );
+
+/// Counts changes made by other students, and reconnects (which may have missed
+/// some). Every view of requests and sessions that is open loads again each
+/// time. One listener for all of them, removed together with the last view.
+class BookingChanges extends Notifier<int> {
+  @override
+  int build() {
+    final connection = ref.watch(chatConnectionProvider.notifier);
+    void changed([Object? _]) => state++;
+    final subscriptions = [
+      connection.events
+          .where((event) => event is BookingsChangedEvent)
+          .listen(changed),
+      connection.connected.listen(changed),
+    ];
+    ref.onDispose(() {
+      for (final subscription in subscriptions) {
+        unawaited(subscription.cancel());
+      }
+    });
+    return 0;
+  }
+}
+
+final bookingChangesProvider =
+    NotifierProvider.autoDispose<BookingChanges, int>(BookingChanges.new);
 
 // ─────────────────────────── learning requests ───────────────────────────
 
@@ -30,6 +64,7 @@ class RequestListController extends PagedListController<LearningRequest> {
     if (ref.watch(currentUserIdProvider) == null) {
       return const PagedState(error: _signedOut);
     }
+    ref.listen(bookingChangesProvider, (_, _) => refreshInPlace());
     Future.microtask(reload);
     return const PagedState(loading: true);
   }
@@ -48,6 +83,7 @@ final requestListProvider = NotifierProvider.autoDispose
 final requestDetailProvider = FutureProvider.autoDispose
     .family<LearningRequest, String>((ref, id) {
       if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+      ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
       return ref.watch(bookingsRepositoryProvider).fetchRequest(id);
     }, retry: noAutomaticRetry);
 
@@ -56,6 +92,7 @@ final pendingReceivedCountProvider = FutureProvider.autoDispose<int>((
   ref,
 ) async {
   if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+  ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
   final page = await ref
       .watch(bookingsRepositoryProvider)
       .listRequests(RequestBox.received, status: LearningRequestStatus.pending);
@@ -74,6 +111,7 @@ class SessionListController extends PagedListController<LearningSession> {
     if (ref.watch(currentUserIdProvider) == null) {
       return const PagedState(error: _signedOut);
     }
+    ref.listen(bookingChangesProvider, (_, _) => refreshInPlace());
     Future.microtask(reload);
     return const PagedState(loading: true);
   }
@@ -91,6 +129,7 @@ final sessionListProvider = NotifierProvider.autoDispose
 final sessionDetailProvider = FutureProvider.autoDispose
     .family<LearningSession, String>((ref, id) {
       if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+      ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
       return ref.watch(bookingsRepositoryProvider).fetchSession(id);
     }, retry: noAutomaticRetry);
 
@@ -99,6 +138,7 @@ final nextSessionProvider = FutureProvider.autoDispose<LearningSession?>((
   ref,
 ) async {
   if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+  ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
   final page = await ref
       .watch(bookingsRepositoryProvider)
       .listSessions(SessionView.upcoming, size: 5);
@@ -108,6 +148,71 @@ final nextSessionProvider = FutureProvider.autoDispose<LearningSession?>((
   }
   return page.items.isEmpty ? null : page.items.first;
 }, retry: noAutomaticRetry);
+
+// ─────────────────────────── learning credits ───────────────────────────
+
+/// My credits, or null while credits aren't launched (every session is free).
+/// Kept while signed in, so later errors aren't mistaken for "not launched".
+final creditsProvider = FutureProvider<Credits?>((ref) {
+  if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+  ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
+  return ref.watch(creditsRepositoryProvider).fetchCredits();
+}, retry: noAutomaticRetry);
+
+/// Whether the server has confirmed the launch of credits and reviews.
+final launchedProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(creditsProvider).value != null,
+);
+
+class CreditHistoryController extends PagedListController<CreditTransaction> {
+  @override
+  PagedState<CreditTransaction> build() {
+    if (ref.watch(currentUserIdProvider) == null) {
+      return const PagedState(error: _signedOut);
+    }
+    ref.listen(bookingChangesProvider, (_, _) => refreshInPlace());
+    Future.microtask(reload);
+    return const PagedState(loading: true);
+  }
+
+  @override
+  Future<PageResult<CreditTransaction>> fetchPage(int page) =>
+      ref.read(creditsRepositoryProvider).history(page: page);
+}
+
+final creditHistoryProvider =
+    NotifierProvider.autoDispose<
+      CreditHistoryController,
+      PagedState<CreditTransaction>
+    >(CreditHistoryController.new);
+
+// ─────────────────────────── reviews ───────────────────────────
+
+/// The reviews a student received. Loaded again each time a profile is opened,
+/// because writers can hide or show their own profile.
+class ReceivedReviewsController extends PagedListController<Review> {
+  ReceivedReviewsController(this.userId);
+
+  final String userId;
+
+  @override
+  PagedState<Review> build() {
+    if (ref.watch(currentUserIdProvider) == null) {
+      return const PagedState(error: _signedOut);
+    }
+    Future.microtask(reload);
+    return const PagedState(loading: true);
+  }
+
+  @override
+  Future<PageResult<Review>> fetchPage(int page) =>
+      ref.read(reviewsRepositoryProvider).received(userId, page: page);
+}
+
+final receivedReviewsProvider = NotifierProvider.autoDispose
+    .family<ReceivedReviewsController, PagedState<Review>, String>(
+      ReceivedReviewsController.new,
+    );
 
 /// The time zone the student plans in: their profile time zone, loaded on
 /// demand (not only when the profile screen was opened before).
@@ -124,8 +229,8 @@ Future<String> plannerTimezone(WidgetRef ref, {String fallback = 'UTC'}) async {
 
 /// Every booking action, followed by a refresh of all views that show
 /// requests or sessions (lists, details, home summaries), so the student
-/// sees the new state immediately. (The other participant sees it when
-/// their screens load or are pulled to refresh; push notifications come later.)
+/// sees the new state immediately. (The other participant gets a notification,
+/// and their open screens update live, see [BookingChanges].)
 class BookingActions {
   BookingActions(this._ref);
 
@@ -178,6 +283,19 @@ class BookingActions {
   Future<LearningSession> completeSession(String id) =>
       _then(_repo.completeSession(id));
 
+  Future<LearningSession> reportProblem(String id, {required String reason}) =>
+      _then(_repo.reportProblem(id, reason: reason));
+
+  Future<void> review(
+    String sessionId, {
+    required int rating,
+    required String comment,
+  }) => _then(
+    _ref
+        .read(reviewsRepositoryProvider)
+        .submit(sessionId, rating: rating, comment: comment),
+  );
+
   /// Runs the action; on success (and also on a 409, which means the data
   /// changed elsewhere) refreshes everything booking-related.
   Future<T> _then<T>(Future<T> action) async {
@@ -198,6 +316,9 @@ class BookingActions {
     _ref.invalidate(sessionListProvider);
     _ref.invalidate(sessionDetailProvider);
     _ref.invalidate(nextSessionProvider);
+    _ref.invalidate(creditsProvider);
+    _ref.invalidate(creditHistoryProvider);
+    _ref.invalidate(receivedReviewsProvider);
   }
 }
 

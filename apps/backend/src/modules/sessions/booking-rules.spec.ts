@@ -1,8 +1,13 @@
+import { LAUNCHED } from '../credits/launch.js';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateLearningRequestDto } from '../learning-requests/dto/learning-requests.dto.js';
 import { toRequestDto } from '../learning-requests/learning-request.mapper.js';
-import { isOverlapViolation, isUniqueViolation } from './booking-db.js';
+import {
+  isCheckViolation,
+  isOverlapViolation,
+  isUniqueViolation,
+} from './booking-db.js';
 import {
   BOOKING_RULES,
   durationMinutes,
@@ -72,6 +77,17 @@ describe('database error mapping', () => {
       }),
     ).toBe(true);
     expect(isUniqueViolation({ code: '23P01' })).toBe(false);
+  });
+
+  it('recognises check violations (the database refused the data)', () => {
+    expect(isCheckViolation({ code: '23514' })).toBe(true);
+    expect(
+      isCheckViolation({
+        meta: { driverAdapterError: { cause: { originalCode: '23514' } } },
+      }),
+    ).toBe(true);
+    expect(isCheckViolation({ code: '23505' })).toBe(false);
+    expect(isCheckViolation(new Error('something else'))).toBe(false);
   });
 });
 
@@ -161,7 +177,7 @@ describe('toSessionDto permissions', () => {
       hasEnded: true,
       canComplete: true,
       canProposeReschedule: false,
-      canCancel: true,
+      canCancel: !LAUNCHED,
     });
   });
 
@@ -320,5 +336,59 @@ describe('booking DTOs', () => {
     expect(
       (await check(CancelSessionDto, { reason: 'x'.repeat(301) })).failed,
     ).toEqual(['reason']);
+  });
+});
+
+describe('toSessionDto settlement (who got the credits)', () => {
+  const after = new Date('2026-12-07T00:00:00Z');
+  const done = (overrides: Record<string, unknown>) =>
+    toSessionDto(sessionRow({ creditCost: 2, ...overrides }), ME, after);
+
+  it('a completed session without a dispute: everything to the teacher', () => {
+    expect(done({ status: 'COMPLETED' }).settlement).toEqual({
+      toLearner: 0,
+      toTeacher: 2,
+    });
+  });
+
+  it.each([
+    ['LEARNER_REFUNDED', 'CANCELLED', 2, 0],
+    ['SPLIT', 'COMPLETED', 1, 1],
+    ['TEACHER_PAID', 'COMPLETED', 0, 2],
+  ])(
+    'a dispute decided as %s: the share of that decision',
+    (disputeOutcome, status, toLearner, toTeacher) => {
+      const dto = done({
+        status,
+        disputeOutcome,
+        disputedAt: new Date('2026-12-05T11:30:00Z'),
+        disputedById: OTHER,
+        ...(status === 'CANCELLED'
+          ? { cancelledAt: new Date('2026-12-06T09:00:00Z') }
+          : { completedAt: new Date('2026-12-06T09:00:00Z') }),
+      });
+      expect(dto.settlement).toEqual({ toLearner, toTeacher });
+      expect(dto.canReview).toBe(LAUNCHED && status === 'COMPLETED');
+    },
+  );
+
+  it('a decided free session moves no credits', () => {
+    expect(
+      done({
+        creditCost: 0,
+        status: 'COMPLETED',
+        disputeOutcome: 'TEACHER_PAID',
+      }).settlement,
+    ).toBeNull();
+  });
+
+  it('never shows who decided', () => {
+    const dto = done({
+      status: 'COMPLETED',
+      disputeOutcome: 'SPLIT',
+      disputeResolvedById: 'admin-1',
+      disputeResolutionNote: 'note',
+    });
+    expect(JSON.stringify(dto)).not.toContain('admin-1');
   });
 });

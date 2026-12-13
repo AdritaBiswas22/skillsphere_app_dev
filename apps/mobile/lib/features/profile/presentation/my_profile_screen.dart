@@ -6,10 +6,13 @@ import '../../../core/errors/friendly_error.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_views.dart';
+import '../../credits/presentation/widgets/credit_widgets.dart';
+import '../../learning_requests/application/booking_providers.dart';
 import '../../skills/data/skill_models.dart';
 import '../../skills/presentation/widgets/skill_widgets.dart';
 import '../application/profile_providers.dart';
 import '../data/profile_models.dart';
+import 'widgets/avatar_editor.dart';
 import 'widgets/profile_widgets.dart';
 
 /// The signed-in student's own profile, including private details and skills.
@@ -36,8 +39,10 @@ class MyProfileScreen extends ConsumerWidget {
       body: SafeArea(
         child: profile.when(
           data: (value) => RefreshIndicator(
-            onRefresh: () =>
-                refreshQuietly(ref.refresh(myProfileProvider.future)),
+            onRefresh: () {
+              ref.invalidate(creditsProvider);
+              return refreshQuietly(ref.refresh(myProfileProvider.future));
+            },
             child: _MyProfileBody(profile: value),
           ),
           error: (error, _) => ErrorRetryView(
@@ -69,6 +74,7 @@ class _MyProfileBody extends StatelessWidget {
             children: [
               ProfileHeader(
                 profile: profile,
+                avatar: AvatarEditor(profile: profile),
                 subtitle: profile.fullName == profile.displayName
                     ? null
                     : profile.fullName,
@@ -113,6 +119,7 @@ class _MyProfileBody extends StatelessWidget {
                   ),
                 ],
               ),
+              const CreditSummary(),
               const SectionHeader('About'),
               ProfileAbout(profile: profile),
               InfoRow(

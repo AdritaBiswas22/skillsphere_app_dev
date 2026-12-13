@@ -51,7 +51,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 
 - [x] Re-verified that Android Studio, Flutter, `ANDROID_HOME`, adb and the emulator all use `E:\dev\Android\Sdk`; a clean Flutter build ran on the emulator
 - [x] Old SDK copy at `%LOCALAPPDATA%\Android\Sdk` deleted (approved by the user; 4.17 GB freed)
-- [x] Git checked (secrets, generated files and build output ignored); first commit `3d0ee8a` created (approved by the user)
+- [x] Git checked (secrets, generated files and build output ignored); first commit `b5a4493` created (approved by the user)
 
 ## Phase 2 – Database design ✅ (verified 2026-12-01)
 
@@ -72,7 +72,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] Unit tests: 25/25 (adds Argon2id hashing ×4, email-domain rules ×12)
   - [x] E2E tests: 30/30 (adds 21 database tests: relationships, cascades, unique, CHECK and Restrict constraints, and a check that the database is left unchanged)
   - [x] Live server: health 200 with the new schema
-- [x] Phase 2 committed as `74e4442` (approved by the user)
+- [x] Phase 2 committed as `86ac898` (approved by the user)
 
 ## Phase 3 – Authentication ✅ (verified 2026-12-01)
 
@@ -100,7 +100,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
   - [x] E2E tests: 74/74 (adds 38 auth tests, 3 rate-limit tests, 3 new constraint tests). Isolated test data, cleaned up, row counts verified.
   - [x] Live check through Mailpit: register → email → verify → login → me → refresh → reuse detected → forgot-password email
 
-- [x] Phase 3 committed as `59bfc97` (approved by the user)
+- [x] Phase 3 committed as `cb37307` (approved by the user)
 
 ## Phase 4 – Flutter foundation ✅ (verified and committed 2026-12-01)
 
@@ -116,7 +116,7 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 4.10 Tests: 47/47 (storage 7, errors 5, API client 8, refresh 8, auth state 11, router 7, app smoke 1). A mutation check proved the concurrency test fails when single-flight is removed.
 - [x] 4.11 `dart format` clean, `flutter analyze` no issues, debug APK built, installed and launched on `SkillSphere_Pixel_8`; APK manifest checked (INTERNET, allowBackup=false, debug-only cleartext to 10.0.2.2/localhost)
 
-- [x] Phase 4 committed as `65ee5a0` (approved by the user)
+- [x] Phase 4 committed as `1e02776` (approved by the user)
 
 ## Phase 5 – Mobile authentication ✅ (verified and committed 2026-12-01)
 
@@ -133,6 +133,41 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 5.11 `dart format` clean, `flutter analyze` no issues, debug APK built and installed
 - [x] Removed the unused Phase 4 file `lib/features/auth/presentation/sign_in_placeholder_screen.dart` (approved by the user; replaced by `LoginScreen`)
 - Note: each integration-test run creates one fictional account `mobile.it.<random>@student.northbridge.example` (4 so far); seeded demo accounts are untouched.
+
+## Phase 10 – Notifications and background jobs ✅ (verified 2026-12-03; push notifications switched off)
+
+Design, API and setup: [NOTIFICATIONS.md](NOTIFICATIONS.md).
+
+- [x] 10.1 Audit of the existing features and triggers.
+- [x] 10.2 Backend `NotificationsModule` and an additive migration (`notifications`, `device_tokens`).
+- [x] 10.3 Notifications for requests, bookings, cancellations, reminders and chat messages, without changing their rules.
+- [x] 10.4 Redis and BullMQ: reminders (24 h and 1 h before), push delivery with retries, restored jobs, graceful shutdown.
+- [~] 10.5 Firebase Cloud Messaging: implemented on both sides and tested with a fake. Switched off for now; **not yet tried with a real Firebase project.**
+- [x] 10.6 Mobile: bell with unread count on Home, notification centre, live updates, navigation.
+- [x] 10.7 Tests: 341 backend unit, 313 backend e2e and 375 Flutter tests pass.
+- [x] 10.8 Live demo on `skillsphere_test` (Maya in the app, Sara in a test client): request, acceptance, booking, chat message and the real 1-hour reminder were delivered live and marked as read.
+- [x] Migration applied to `skillsphere_dev` with approval; existing data identical before and after.
+- [x] 10.9 Reliability fixes: accurate late reminders, reschedule notifications, live request and session screens, retried reminders. The additive migration was applied to `skillsphere_dev` and `skillsphere_test` with approval; existing data identical before and after.
+
+## Phase 10.5 – Demo environment ✅ (verified 2026-12-04)
+
+How to use it: [DEMO.md](DEMO.md).
+
+- [x] Profile pictures in the whole app (the initial is shown when there is none).
+- [x] Separate database `skillsphere_demo`, created from the existing migrations. No new migration.
+- [x] 18 fictional Bangladeshi students with bookings, chats and notifications.
+- [x] Start and reset scripts with safety checks.
+- [x] Tests: 344 backend unit, 314 backend e2e and 379 Flutter tests pass.
+- [x] 18 AI-generated portraits ([DEMO_PORTRAITS.md](DEMO_PORTRAITS.md)).
+
+## Profile pictures (built 2026-12-04, tried on a real phone 2026-12-10)
+
+Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
+
+- [x] Backend: upload, replace and remove your own picture. New package: `sharp`.
+- [x] App: camera icon on My profile and Edit profile, gallery or camera, crop, preview, progress. New package: `image_picker`.
+- [x] Tests for uploads, refused files, failures and cancelling, plus a check on a copy of the demo data.
+- [x] Real phone, 2026-12-10 (Android 15, seen from a second phone with Android 16): taking a photo and choosing from the gallery both save and show to other students; a failed upload keeps the old picture. Denying the camera was tried later the same evening: Android asked again, and after refusing, the app explained where to allow it; the picture stayed. Details: test 17 in [VIDEO_DEVICE_TESTS.md](VIDEO_DEVICE_TESTS.md).
 
 ## Phase 9 – Real-time chat ✅ (backend and Flutter implemented and verified on the emulator 2026-12-02)
 
@@ -175,11 +210,11 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
       - **Final file:** SHA-256 `aef9a6e0…`. Its database allow-list is `skillsphere_dev` only (Option B).
       - **Results:** 719/719 app-visible instants unchanged, every stored value +6 h, new sessions UTC, triggers and constraints intact, migration checksums MATCH.
       - **Afterwards:** the API starts (guard passes), and all unit (306) and e2e (299) tests pass.
-      - **Backup:** `C:\dev\skillsphere-backups\…_pre-utc-correction.dump`.
+      - **Backup:** `…_pre-utc-correction.dump`, kept outside the repository.
 
-## Phase 8 – Learning sessions and booking ✅ (verified and committed 2026-12-01 as `b9bdd9d`)
+## Phase 8 – Learning sessions and booking ✅ (verified and committed 2026-12-01 as `23880ed`)
 
-- [x] 8.1 Inspected the repository at `c505b03`. The booking lifecycle and schema were proposed first; decisions approved by the user:
+- [x] 8.1 Inspected the repository at `ae71278`. The booking lifecycle and schema were proposed first; decisions approved by the user:
   - a request proposes the time, and accepting books the session;
   - per-student advisory locks prevent double-booking;
   - either participant can complete after the end time;
@@ -205,9 +240,9 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 8.9 Real integration test `integration_test/booking_flow_test.dart` with two fresh fictional accounts on the emulator.
 - Note: each booking integration-test run creates two fictional accounts `mobile.it.book.*@student.northbridge.example`.
 
-## Phase 7 – Skill discovery and student matching ✅ (verified and committed 2026-12-01 as `c505b03`)
+## Phase 7 – Skill discovery and student matching ✅ (verified and committed 2026-12-01 as `ae71278`)
 
-- [x] 7.1 Inspected the repository (clean at `bb5ef9f`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
+- [x] 7.1 Inspected the repository (clean at `a7b4602`), schema, seed data, Phase 6 profiles/skills, visibility rules, API and Flutter conventions. **No schema change and no migration.**
 - [x] 7.2 Decisions approved by the user before implementation:
   - the scoring and tie-breaking rules;
   - hidden students may still browse;
@@ -237,9 +272,9 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] 7.8 Real integration test `integration_test/discovery_flow_test.dart` on the emulator against the real backend, PostgreSQL and Mailpit.
 - Note: each discovery integration-test run creates one fictional account `mobile.it.disc.<random>@student.northbridge.example`.
 
-## Phase 6 – Student profiles and skills ✅ (verified and committed 2026-12-01 as `bb5ef9f`)
+## Phase 6 – Student profiles and skills ✅ (verified and committed 2026-12-01 as `a7b4602`)
 
-- [x] 6.1 Inspected the repository (clean at `0a297d4`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
+- [x] 6.1 Inspected the repository (clean at `49f54dd`), schema, migrations, seed data, modules, guards, DTO conventions and the Flutter architecture. The existing tables already support everything: **no schema change and no migration**. No data was reset or deleted.
 - [x] 6.2 Backend `ProfilesModule`: `GET/PATCH /profiles/me`, `GET /profiles/:userId`. Strict allowlist (no mass assignment), length/format validation, IANA time-zone check, own-profile edits only, public view without private data, one 404 for hidden/inactive/unknown accounts, Swagger docs.
 - [x] 6.3 Backend `SkillsModule`: `GET /skills/categories`, `GET /skills` (search, category filter, pagination), `GET/POST /skills/me`, `PATCH/DELETE /skills/me/:listingId`. Ownership checks, duplicate prevention (409), inactive skills excluded, catalogue never modified, Swagger docs.
 - [x] 6.4 Shared backend pieces: `UuidParamPipe` (400 `INVALID_ID`), text clean-up transforms, `NAME_PATTERN` exported from the auth DTOs for reuse.
@@ -264,8 +299,53 @@ Legend: `[x]` done and verified · `[~]` in progress · `[ ]` not started
 - [x] Phase 7 – Skill discovery and student matching (see above)
 - [x] Phase 8 – Learning sessions and booking (see above)
 - [x] Phase 9 – Real-time chat (see above)
-- [ ] Phase 10 – Notifications, Redis, BullMQ
-- [ ] Phase 11 – Reviews and learning credits
-- [ ] Phase 12 – Admin dashboard
-- [ ] Phase 13 – Testing and security
-- [ ] Phase 14 – Deployment
+- [x] Phase 10 – Notifications, Redis, BullMQ (see above)
+- [x] Phase 11 – Reviews and learning credits: launched on `skillsphere_demo` 2026-12-12 (see [phase-11/](phase-11/))
+- [x] Phase 11.5 – Video classes (see [VIDEO_CLASSES.md](VIDEO_CLASSES.md)): **closed 2026-12-11.** Tests 8, 15, 19 and iOS are knowingly postponed to the pre-release check
+  - [x] Backend: joining and tokens
+  - [x] Backend: closing rooms, revoking tokens, 15-minute reminder
+  - [x] App: join button, call screen, camera and microphone permissions (tested with a fake, and on two Android phones 2026-12-10)
+  - [x] App: background, reconnecting, screen on, loudspeaker (tested with fakes, and on two Android phones 2026-12-10)
+  - [x] App: audio routes shown, headset/loudspeaker switch, Bluetooth without any permission (tested with fakes; earpiece, loudspeaker and a wired headset also on a real phone; Bluetooth not on real hardware)
+  - [x] Final code and security review (11.5.7): all backend and Flutter tests pass
+  - [x] 11.5.8 Tests on real phones: first **deferred** to a pre-release verification phase (decided 2026-12-06 to move on to Phase 12). The 21 tests are in [VIDEO_DEVICE_TESTS.md](VIDEO_DEVICE_TESTS.md); disputes also need the Phase 11 launch. **Resumed 2026-12-10:** first real video calls between two phones (Android 15 and Android 16, real LiveKit Cloud). Status after the audit of 2026-12-10, updated after tests 1, 9, 12, 16, 17, 18 and 21 the same evening, 21 tests: **18 PASSED** (1–7, 9–14, 16–18, 20, 21: joining and waiting for the other student, seeing and hearing each other, mute, camera off/on, camera switching, earpiece/loudspeaker, wired headset, locking the phone, switching apps, reconnecting after Wi-Fi drops of 10 seconds and over 2 minutes, leaving and rejoining, cancelling during a call, screen kept on, profile picture by camera and gallery including a refused camera, the 15-minute reminder with Redis, the room closing by itself 15 minutes after the end, an outsider can't see or join the session), **2 BLOCKED** (8, no Bluetooth headset available; 15, needs the Phase 11 launch), **1 NOT TESTED** (19, postponed by the tester's decision on 2026-12-11), 0 failed. Still unverified: Bluetooth headsets, the two-person limit and iOS
+  - [x] **Closed 2026-12-11** by the user's decision: 18 of 21 phone tests passed, none failed. **Postponed to the pre-release check:** test 8 (Bluetooth headset; none available), test 15 (disputes during a call; needs the Phase 11 launch), test 19 (two-person limit with a third device; postponed by the user) and the iOS app (needs a Mac). Until then, the two-person limit rests on the backend only giving tokens to the two booked students; `maxParticipants: 2` is unproven on real devices
+- [x] Phase 12 – Admin dashboard: launched on `skillsphere_demo` 2026-12-12; committed as `298b281` (approved by the user, not pushed)
+  - [x] 12.1 Audit (read-only)
+  - [x] 12.2 Admin authorization: `@Roles()`, `RolesGuard`, `@AdminController()`, empty `AdminModule` (no admin endpoints yet). Before admin testing: change the old seeded admin password in `skillsphere_dev`
+  - [x] 12.2.1 / 12.2.2 Database-backed admin authorization tests (`test/admin-authorization.e2e-spec.ts`), run with all API tests on temporary databases
+  - [x] 12.3 Dispute resolution database design: [phase-12/DISPUTE_RESOLUTION_DESIGN.md](phase-12/DISPUTE_RESOLUTION_DESIGN.md). **Not applied**; validated on a temporary database (22/22). Business decisions approved 2026-12-11 (12.4A)
+  - [x] 12.4 preparation: [phase-12/PHASE_12_4_IMPLEMENTATION_PLAN.md](phase-12/PHASE_12_4_IMPLEMENTATION_PLAN.md) (readiness review, endpoints, steps 12.4A–F). Nothing implemented
+  - [x] 12.4A Decisions: [phase-12/PHASE_12_4_DECISIONS.md](phase-12/PHASE_12_4_DECISIONS.md) **approved 2026-12-11**: A–M and O as recommended, N with corrections N1–N5 ([phase-12/PHASE_12_4_FINAL_REVIEW.md](phase-12/PHASE_12_4_FINAL_REVIEW.md)), plus the review's additions for E, H, I, J, L, M, O. The SQL needed no rule change (comments only); `validate.mjs` re-run on a temporary database: 22 passed, 0 failed, database deleted. Still needing their own approval: dashboard packages, backend web session routes (12.4F-1), the launch
+  - [x] 12.4B Admin dispute list and detail endpoints (2026-12-11, acknowledged): `GET /api/v1/admin/disputes` (open oldest first / resolved newest first, paged; never the reason, emails or notes) and `GET /api/v1/admin/disputes/:sessionId` (reason, both participants with email and balance, credits held, the session's credit rows, timeline, decision and private note). ADMIN only via `@AdminController()`; read-only (READ ONLY transaction); registered only when `RESOLUTION_LAUNCHED` (Phase 12 schema), so nothing changes before the launch. New: `src/modules/admin/disputes/*`, `admin.module.spec.ts`, `test/admin-disputes.e2e-spec.ts`; changed: `admin.module.ts`, `credits.service.ts` (`sessionHistory`). Tests on temporary databases: unit 437 × 3 schemas; API 340 + 50 skipped (today), 376 + 14 skipped (Phase 11), 389 + 1 skipped (Phase 11 + 12); 0 failed
+  - [x] 12.4C Dispute resolution (2026-12-11, **accepted**): `POST /api/v1/admin/disputes/:sessionId/resolve` (admin only; outcome `LEARNER_REFUNDED` / `SPLIT` / `TEACHER_PAID`, required note 1–1000, optional private note ≤ 2000). One transaction under the usual per-student locks: decision, final status (refund → CANCELLED, otherwise COMPLETED), payout of exactly the held credits (keys `resolve:<id>:refund|settlement|transfer`) and the audit entry with the private note; the database re-checks everything at commit. 409 `DISPUTE_ALREADY_RESOLVED` for repeated or simultaneous requests; 400 `OUTCOME_NOT_ALLOWED` for half/half on a free session; 403 `OWN_SESSION`; 409 `RESOLUTION_REFUSED` if a database rule refuses. A refund closes the video room. The student view now shows the decision's payout and never the administrator. No notifications yet (12.4D). Tests on temporary databases: unit 470 passed on each schema; API today 340 passed / 62 skipped, Phase 11 376 / 26 skipped, Phase 11 + 12 401 passed / 1 skipped (the before-launch test); SQL validator 22/22
+  - [x] 12.4D Dispute notifications and live updates (2026-12-11, **backend accepted**): when a problem is reported (after the Phase 12 launch) every active admin gets one in-app `SESSION_DISPUTE` notification ("New dispute", reporter's display name and skill only; never the reason or emails; no push; key `admin-dispute:<session>`), and the other participant's existing notification is unchanged. When an admin decides, both participants get one `SESSION_DISPUTE_RESOLVED` notification ("Problem reviewed": outcome in plain words, their own credits if any, the public note; "The SkillSphere team", never the admin or the private note; key `dispute-resolved:<session>`), plus live `bookings:changed` / `notification:new`; admins get live `disputes:changed`. Student session API: `dispute.decision` = outcome, time, public note. Tests (temporary databases and temporary Redis only): unit 479 passed / 1 skipped on each schema; API 340 + 69 skipped (today), 376 + 33 skipped (Phase 11), 408 + 1 skipped (Phase 11 + 12); `validate.mjs` 22/22; real databases unchanged. Decision H phone-app fix (approved and built 2026-12-11, **accepted**): for an ADMIN account a tap on a `SESSION_DISPUTE` notification opens nothing (in the list it is still marked read and stays there; a push tap goes Home); students' taps are unchanged; no backend or database change (`currentUserIsAdminProvider`, `notificationRoute(..., admin:)`). Still open: notifications are sent after the commit, so a crash in between loses them (as for all events)
+  - [x] 12.4E Regression, security, financial-integrity and concurrency audit (2026-12-11, **accepted**, with the follow-up): [phase-12/PHASE_12_4E_AUDIT.md](phase-12/PHASE_12_4E_AUDIT.md). New read-only whole-database check `test/ledger-integrity.e2e-spec.ts` (ledger, decisions, audit entries, notification privacy). Final run on temporary databases and temporary Redis: unit 479 passed / 1 skipped on each schema; API 342 + 87 skipped (today), 387 + 42 skipped (Phase 11), 428 + 1 skipped (Phase 11 + 12), 0 failed; integrity 2 / 11 / 20 passed; `validate.mjs` 22/22; Flutter 472 passed, analyzer clean, Android debug build OK; real databases unchanged. No product defect found and no application code changed. Follow-up (approved and built 2026-12-11, **awaiting review**): the booking test fixed (one reference time; 3 extra runs 57/57), and option A built, a catch-up for lost dispute notifications ([phase-12/NOTIFICATION_CATCH_UP.md](phase-12/NOTIFICATION_CATCH_UP.md)): at startup (2-hour window, only if nobody received it) and every minute (in-memory retries of failed sends). No migration or new type. In-app recovered; push only when the recovering process has Redis; live updates only to apps connected at that moment. Final run: unit 484/484/492 passed, API 343/388/440 passed, 0 failed; integrity 2/11/20; validator 22/22; real databases unchanged
+  - [x] 12.4F Admin dashboard (12.4F-1 backend web session routes, 12.4F-2 dashboard; each needs approval)
+    - [x] 12.4F-1 Admin web sign-in (2026-12-11, **accepted 2026-12-11**): [phase-12/ADMIN_WEB_AUTH.md](phase-12/ADMIN_WEB_AUTH.md). `POST /api/v1/auth/web/login`, `refresh`, `logout`: admins only (a student is refused before any session exists); refresh token only in the `__Secure-skillsphere_admin_refresh` cookie (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth/web`, no `Domain`); exact `Origin` from `CORS_ORIGINS` and `X-SkillSphere-Web: 1` on all three routes; duplicate cookies refused; `Cache-Control: no-store`. **Every admin session** (web and phone routes) has 10-minute access tokens and ends 8 hours after it started, checked on every refresh; a web refresh by a former admin ends the session; strict re-use protection unchanged. Students unchanged. No package, schema, migration or `.env` change. Tests on throwaway databases, three schemas: unit 527/527/535 passed, API 391/436/488 passed (48 new), 0 failed; real databases 0 writes before and after
+    - [x] 12.4F-2 Dashboard (package installation and screens; separate approvals)
+      - [x] Stage B: packages installed and project prepared in `apps/admin` (2026-12-11, **accepted 2026-12-11**). Own `package.json` and `package-lock.json` (no npm workspace; backend and mobile package files unchanged, checked by checksum). Exact pins: next 16.5.1, react/react-dom 19.3.1, radix-ui 1.8.4, class-variance-authority 0.7.1, clsx 2.1.1, tailwind-merge 3.7.3, lucide-react 1.90.0; dev: typescript 6.0.3, tailwindcss and @tailwindcss/postcss 4.3.5, tw-animate-css 1.4.0, vitest 4.1.12, @vitejs/plugin-react 6.3.1, jsdom 31.2.0, @testing-library/react 16.3.3, @testing-library/dom 10.4.2, @testing-library/user-event 14.6.15, oxlint 1.96.0, oxlint-tsgolint 7.0.2009, prettier 3.10.1, @types/react 19.3.3, @types/react-dom 19.3.0, @types/node 24.19.4. Scaffolded with create-next-app 16.5.1 and shadcn CLI 4.24.1 in a scratch folder; 12 shadcn/ui components (style radix-nova) copied, importing `cn` from `@/lib/utils` (the CLI's `cn` and `shadcn` packages left out; the needed shadcn CSS kept in `src/app/shadcn-base.css`); system fonts instead of Google Fonts; placeholder page only (no sign-in or dispute screens). `npm audit`: 0 vulnerabilities before and after install (212 packages; only install script: optional macOS `fsevents`). Checks: `next build` OK, type check OK, Oxlint 0 warnings/0 errors on 17 files (rules checked with a deleted probe file), Prettier OK, Vitest 3/3. Next.js telemetry turned off on the development computer (a user setting, not part of the project). See `apps/admin/README.md`.
+      - [x] Stage C1: admin sign-in and dashboard foundation (2026-12-11, **accepted 2026-12-11**): [phase-12/ADMIN_DASHBOARD.md](phase-12/ADMIN_DASHBOARD.md). Sign-in page (one message for every refused account), access token in memory only, refresh cookie only in the API's HttpOnly cookie, one refresh at a time (single-flight + `navigator.locks` + `BroadcastChannel`), network errors not treated as an ended session, protected pages behind an auth gate, sidebar with Overview and a Disputes placeholder, sign-out in every tab. CSP with a per-request nonce and security headers. 98 Vitest tests (fake API, no database), type check, Oxlint 0/0, Prettier, `next build`, `npm audit` 0; production server checked with `curl` and headless Edge. No backend, `.env`, package or database change.
+      - [x] Stage C2: dispute list, detail and resolution screens (2026-12-11): **accepted 2026-12-11** (frontend, real-backend integration and the Decision F follow-ups below); details in [phase-12/ADMIN_DASHBOARD.md](phase-12/ADMIN_DASHBOARD.md#stage-c2-dispute-screens). 184 tests; TypeScript, Oxlint, Prettier, `next build`, `npm audit` (0) clean (rechecked 2026-12-11). After the 2026-12-11 fixes: 196 tests, all checks clean.
+        - [x] Real-backend integration (approved and run 2026-12-11, **accepted**): **20/20 checks passed** on the throwaway database `skillsphere_c2_integration` (backend copy with the Phase 11 + 12 schema, test-only admins with random passwords held only in memory, synthetic disputes): sign-in and cookie attributes, refused sign-ins, reload, navigation and second tab, open and resolved lists, detail = database, resolve validation, all three outcomes in the dashboard, students' view, another admin first (409), double click, role removed, suspended, sign-out, 0 CSP violations / no secrets in logs. Database dropped; real databases' counters, the 706 backend files, `.env` and git status unchanged. [phase-12/C2_INTEGRATION_PLAN.md](phase-12/C2_INTEGRATION_PLAN.md), section 5. Dev admin password rotation still open (not needed for this test; procedure documented, needs separate approval)
+        - [x] Decision F (exact credits before confirming): backend and dashboard parts implemented 2026-12-11, **accepted** (earlier the same day the dialog showed only the server's held total).
+          - [x] Backend `settlementPreview` stage (approved and implemented 2026-12-11, **accepted**): [phase-12/SETTLEMENT_PREVIEW_PLAN.md](phase-12/SETTLEMENT_PREVIEW_PLAN.md), section 8. One calculation `splitHeld()` (`credits/settlement-split.ts`); `CreditsService.payout()` reads the held amount and splits it, `settle()` pays out exactly that, and the admin detail calls `payout()` for each outcome in its read-only snapshot. New field `settlementPreview` (`held`, `LEARNER_REFUNDED`, `SPLIT` or `null` for a free session, `TEACHER_PAID`; `null` once decided) on `GET /admin/disputes/:id` only; resolve request and student APIs unchanged. The students' session view uses `splitHeld()` too. Tests on throwaway databases, three schemas: unit 546/552/560 passed, API 391/436/495 passed, 0 failed; ledger integrity 2/11/20; SQL validator 22/22; real databases 0 writes; `.env` unchanged. No migration
+          - [x] Real browser-to-backend test, Stage C2.2 (approved and run 2026-12-11, **accepted**): 15/17 checks passed as run on the throwaway database `skillsphere_c22_integration` (since dropped); the 2 failures (P4 arrow keys, P14 students' view) were faults in the test script and passed when re-checked. Preview = dialog = ledger rows for all three outcomes, including 0.125 amounts and the free session; the three real databases untouched. Details: [phase-12/C2_2_INTEGRATION_PLAN.md](phase-12/C2_2_INTEGRATION_PLAN.md), section 7.
+          - [x] Dashboard part, Stage C2.1 (approved and implemented 2026-12-11, **accepted**): the form and confirmation dialog show the server's `settlementPreview` amounts exactly (held total, learner, teacher, each with the student's name); no half and half when the server sends `SPLIT: null`; without a preview, a message and Reload, and no decision can be confirmed; malformed previews refused; no amount arithmetic in the dashboard (source check). Vitest 229 passed; TypeScript, Oxlint, Prettier, `next build`, `npm audit` 0 clean; headless Edge with fake data at three sizes, 0 CSP violations. No backend, package, database or `.env` change. [phase-12/SETTLEMENT_PREVIEW_PLAN.md](phase-12/SETTLEMENT_PREVIEW_PLAN.md), section 9
+        - [x] Browser/security issue fixed 2026-12-11: the confirmation dialog's scroll-lock `<style>` (Radix → `react-style-singleton`) was blocked by the CSP (2 violations per opening). `src/components/security/style-nonce.tsx` gives it the page's own nonce; CSP unchanged, no package change. 0 violations in 5 cold browser cycles (30 dialog openings) and in the integration run; scroll lock works
+  - [x] 12.4G Students see the dispute decision in the app (2026-12-11, tried on two real phones 2026-12-12): the session screen reads `dispute.decision` (outcome, time, public note) and shows it signed "SkillSphere team" with the server's `settlement` amounts exactly as sent (no calculation in the app); free sessions say no credits moved; a missing or unreadable decision shows a notice instead of a guess; the "later version" wording is gone; the misleading "Cancelled by …" / "Automatically completed" rows are hidden for disputed sessions. Flutter only (`session_models.dart`, `session_details_screen.dart`, tests in `test/features/session_outcome_test.dart`); the dashboard overview text now says dispute management is available.
+  - [x] 12.4H–K Launch preparation (2026-12-11/12): [phase-12/FINAL_LAUNCH_RUNBOOK.md](phase-12/FINAL_LAUNCH_RUNBOOK.md) and [phase-12/FINAL_RELEASE_BLOCKERS.md](phase-12/FINAL_RELEASE_BLOCKERS.md); verified backup of `skillsphere_demo` (one local copy, one off the computer), source snapshot, both SQL validations (36/36, 22/22), PostgreSQL limited to localhost, full rehearsal on `skillsphere_launch_rehearsal` (14/14 integrity, 32/32 business rules; kept), Windows line-ending fix in the launch helper (12.4K.1)
+  - [x] 12.4L **Phase 11 + 12 launched on `skillsphere_demo` (2026-12-12)**: migrations `20261211120000_phase11_credits_and_reviews` and `20261211120100_phase12_dispute_resolution` applied; 14/14 integrity checks and 7/7 read-only data checks passed (23 verified students got 10 credits each; the 25 existing requests and 16 sessions stay free); Prisma client generated with both launch flags, backend built, unit tests 560 passed / 4 skipped (the pre-launch variants). `skillsphere_dev` and `skillsphere_test` are **not** launched: the launched backend code no longer runs against them. Runbook steps 8–11 were completed the same day (next entry)
+  - [x] 12.4M–N and the end-to-end dispute on `skillsphere_demo` (2026-12-12, real phones and Chrome): services running, dashboard limited to this computer (`npm run dev -- --hostname 127.0.0.1`), demo admin password changed by the user. Student A (Device 1) booked Student B (Device 2) for 1 credit, both joined the video class, Student A reported a problem (Student B stayed in the call), the admin chose a full refund: session cancelled, exactly one refund, one audit entry, the call closed by itself, both students saw the decision and public note, nothing private shown. 14/14 integrity checks; `skillsphere_dev` and `skillsphere_test` untouched. **Found and fixed:** the app didn't know the `SESSION_DISPUTE_RESOLVED` notification, so tapping "Problem reviewed" opened nothing (`app_notification.dart`, `notifications_screen.dart`, new test; 493 app tests pass; confirmed by the user on both phones)
+- [~] Phase 13 – Testing and security
+  - [x] 13.1 Full check of the launched code (2026-12-12), on a copy with temporary databases and a temporary Redis: backend types and lint without errors (3 lint warnings in a test file), unit 560 passed / 4 skipped, API 495 passed / 2 skipped, ledger check 20/20; dashboard 229 passed, types and formatting clean, 1 lint warning; Flutter 493 passed, analyzer clean; `npm audit` 0 for the dashboard and the backend's runtime packages. Temporary databases deleted; write counters of `skillsphere_dev` and `skillsphere_test` stayed 0
+  - [x] 13.2 The demo reset steps with learning credits, tried on a temporary database (2026-12-12): all students get 10 credits, the sample sessions settle correctly, a second run adds nothing. `skillsphere_demo` was not reset
+  - [x] 13.3 README and [DEMO.md](DEMO.md) brought up to date (2026-12-12)
+  - [ ] Still open: the postponed phone tests (8, 15, 19) and iOS, see Phase 11.5
+- [~] Phase 14 – Deployment
+  - [x] 14.1 Online since 2026-12-13: backend on Render, PostgreSQL on Neon, pictures on Cloudinary, video classes on LiveKit, with fictional students
+  - [x] 14.2 Signed release APK, tried on two real phones with the online backend (2026-12-13)
+  - [x] 14.3 App icon, Play Store pictures, README, and a GitHub Actions check for Android and iOS (2026-12-13)
+  - [x] 14.4 Emails online (2026-12-13): registration, verification and password reset tried with a real university inbox
+  - [x] 14.5 The app builds and starts in an iPhone simulator (GitHub Actions, 2026-12-13)
+  - [ ] Still open: online reminders, push notifications and the dashboard

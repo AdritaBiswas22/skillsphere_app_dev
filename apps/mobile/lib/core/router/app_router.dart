@@ -11,6 +11,7 @@ import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/chat/presentation/conversations_screen.dart';
+import '../../features/credits/presentation/credit_history_screen.dart';
 import '../../features/discovery/data/discovery_models.dart';
 import '../../features/discovery/presentation/discovery_home_screen.dart';
 import '../../features/discovery/presentation/matches_screen.dart';
@@ -24,10 +25,13 @@ import '../../features/sessions/data/session_models.dart';
 import '../../features/sessions/presentation/my_sessions_screen.dart';
 import '../../features/sessions/presentation/reschedule_screen.dart';
 import '../../features/sessions/presentation/session_details_screen.dart';
+import '../../features/video/presentation/video_call_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/profile/presentation/edit_profile_screen.dart';
 import '../../features/profile/presentation/my_profile_screen.dart';
 import '../../features/profile/presentation/public_profile_screen.dart';
 import '../../features/skills/data/skill_models.dart';
+import '../../features/reviews/presentation/write_review_screen.dart';
 import '../../features/skills/presentation/add_skill_screen.dart';
 import '../../features/skills/presentation/edit_skill_screen.dart';
 import '../../features/skills/presentation/my_skills_screen.dart';
@@ -90,10 +94,20 @@ abstract final class Routes {
   static String rescheduleSession(String id) =>
       '/sessions/${Uri.encodeComponent(id)}/reschedule';
 
+  // Signed-in screens (Phase 11.5: video classes).
+  static String videoCall(String sessionId) => '${session(sessionId)}/video';
+
   // Signed-in screens (Phase 9: chat).
   static const chats = '/chats';
   static String chat(String conversationId) =>
       '/chats/${Uri.encodeComponent(conversationId)}';
+
+  // Signed-in screens (Phase 10: notifications).
+  static const notifications = '/notifications';
+
+  // Signed-in screens (Phase 11: learning credits and reviews).
+  static const creditHistory = '/credits';
+  static String writeReview(String sessionId) => '${session(sessionId)}/review';
 
   /// [type] is `TEACH` or `LEARN` (pre-selects the tab).
   static String addSkillWith({String? type}) =>
@@ -355,6 +369,24 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/sessions/:sessionId/reschedule',
         builder: (context, state) =>
             RescheduleScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
+      GoRoute(
+        path: '/sessions/:sessionId/video',
+        builder: (context, state) =>
+            VideoCallScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
+      GoRoute(
+        path: '/sessions/:sessionId/review',
+        builder: (context, state) =>
+            WriteReviewScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
+      GoRoute(
+        path: Routes.notifications,
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: Routes.creditHistory,
+        builder: (context, state) => const CreditHistoryScreen(),
       ),
       GoRoute(
         path: Routes.chats,

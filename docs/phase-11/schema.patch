@@ -1,0 +1,123 @@
+--- a/apps/backend/prisma/schema.prisma
++++ b/apps/backend/prisma/schema.prisma
+@@ -194,6 +194,11 @@ model User {
+   notifications Notification[]
+   deviceTokens  DeviceToken[]
+ 
++  creditTransactions CreditTransaction[]
++  disputedSessions   LearningSession[]   @relation("LearningSessionDisputer")
++  writtenReviews     Review[]            @relation("ReviewReviewer")
++  receivedReviews    Review[]            @relation("ReviewReviewee")
++
+   @@index([universityId])
+   @@index([status])
+   @@map("users")
+@@ -399,6 +404,8 @@ model LearningRequest {
+   /// Optional note from the recipient when rejecting.
+   responseMessage  String?               @map("response_message") @db.VarChar(300)
+   respondedAt      DateTime?             @map("responded_at") @db.Timestamptz(3)
++  /// false = sent before the Phase 11 launch: free, also when accepted later. Never changes.
++  usesCredits      Boolean               @default(true) @map("uses_credits")
+   cancelledAt      DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+   createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+   updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+@@ -449,6 +456,13 @@ model LearningSession {
+   cancellationReason String?               @map("cancellation_reason") @db.VarChar(300)
+   completedById      String?               @map("completed_by_id") @db.Uuid
+   completedAt        DateTime?             @map("completed_at") @db.Timestamptz(3)
++  /// 1 credit = 1 hour. 0 = free: its request is from before the Phase 11 launch.
++  creditCost         Decimal               @default(0) @map("credit_cost") @db.Decimal(10, 3)
++  learnerConfirmedAt DateTime?             @map("learner_confirmed_at") @db.Timestamptz(3)
++  teacherConfirmedAt DateTime?             @map("teacher_confirmed_at") @db.Timestamptz(3)
++  disputedAt         DateTime?             @map("disputed_at") @db.Timestamptz(3)
++  disputedById       String?               @map("disputed_by_id") @db.Uuid
++  disputeReason      String?               @map("dispute_reason") @db.VarChar(500)
+   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+ 
+@@ -462,6 +476,10 @@ model LearningSession {
+   proposedBy  User?           @relation("LearningSessionProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+   cancelledBy User?           @relation("LearningSessionCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+   completedBy User?           @relation("LearningSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
++  disputedBy  User?           @relation("LearningSessionDisputer", fields: [disputedById], references: [id], onDelete: Restrict)
++
++  creditTransactions CreditTransaction[]
++  reviews            Review[]
+ 
+   /// Required by Prisma for the one-to-one composite relation above. Logically
+   /// implied by the unique request_id (kept for clarity).
+@@ -552,6 +570,8 @@ enum NotificationType {
+   SESSION_REMINDER
+   CHAT_MESSAGE
+   SESSION_RESCHEDULE
++  SESSION_COMPLETION
++  SESSION_DISPUTE
+ 
+   @@map("notification_type")
+ }
+@@ -611,3 +631,65 @@ model DeviceToken {
+   @@index([userId])
+   @@map("device_tokens")
+ }
++
++// ─────────────────────────────────────────────────────────────────────────────
++// Learning credits and reviews (Phase 11)
++// ─────────────────────────────────────────────────────────────────────────────
++
++enum CreditTransactionType {
++  /// 10 credits for every student, once.
++  INITIAL_GRANT
++  /// Available -> held: a session was booked, or became longer.
++  RESERVATION
++  /// Held -> available: the session became shorter.
++  RELEASE
++  /// Held -> available: the session was cancelled.
++  REFUND
++  /// The learner's held credits are paid out.
++  SETTLEMENT
++  /// The teacher receives them.
++  TRANSFER
++
++  @@map("credit_transaction_type")
++}
++
++/// Permanent credit history. Available credits = SUM(available_change), held
++/// credits = SUM(held_change): there is no balance column that could drift.
++model CreditTransaction {
++  id              String                @id @default(uuid(7)) @db.Uuid
++  userId          String                @map("user_id") @db.Uuid
++  sessionId       String?               @map("session_id") @db.Uuid
++  type            CreditTransactionType
++  availableChange Decimal               @map("available_change") @db.Decimal(10, 3)
++  heldChange      Decimal               @map("held_change") @db.Decimal(10, 3)
++  /// The same event can't be stored twice.
++  idempotencyKey  String                @map("idempotency_key") @db.VarChar(150)
++  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
++
++  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
++  session LearningSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
++
++  @@unique([userId, idempotencyKey])
++  @@index([userId, createdAt])
++  @@index([sessionId])
++  @@map("credit_transactions")
++}
++
++/// One per participant of a completed session, about the other one. Not editable.
++model Review {
++  id         String   @id @default(uuid(7)) @db.Uuid
++  sessionId  String   @map("session_id") @db.Uuid
++  reviewerId String   @map("reviewer_id") @db.Uuid
++  revieweeId String   @map("reviewee_id") @db.Uuid
++  rating     Int      @db.SmallInt
++  comment    String?  @db.VarChar(1000)
++  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
++
++  session  LearningSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
++  reviewer User            @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
++  reviewee User            @relation("ReviewReviewee", fields: [revieweeId], references: [id], onDelete: Restrict)
++
++  @@unique([sessionId, reviewerId])
++  @@index([revieweeId, createdAt])
++  @@map("reviews")
++}

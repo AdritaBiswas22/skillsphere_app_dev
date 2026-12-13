@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { hashPassword } from '../src/common/security/password-hash.js';
+import { avatarsDirectory } from '../src/modules/profiles/avatar-storage.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 /**
@@ -55,6 +58,8 @@ describe('Profiles & Skills API (e2e)', () => {
         api().post(url).set('Authorization', `Bearer ${token}`),
       patch: (url: string) =>
         api().patch(url).set('Authorization', `Bearer ${token}`),
+      put: (url: string) =>
+        api().put(url).set('Authorization', `Bearer ${token}`),
       delete: (url: string) =>
         api().delete(url).set('Authorization', `Bearer ${token}`),
     };
@@ -203,12 +208,94 @@ describe('Profiles & Skills API (e2e)', () => {
     await app?.close();
   });
 
+  // ────────────────────────────── Profile picture ───────────────────────────────
+
+  describe('profile picture', () => {
+    const URL_PATH = '/api/v1/profiles/me/avatar';
+    const picture = (format: 'jpeg' | 'png' | 'webp' | 'gif') =>
+      sharp({
+        create: { width: 80, height: 60, channels: 3, background: 'teal' },
+      })
+        .toFormat(format)
+        .toBuffer();
+    const upload = (who: string, data: Buffer, type = 'image/png') =>
+      as(who).put(URL_PATH).set('Content-Type', type).send(data);
+    const avatarOf = async (who: string) =>
+      (await prisma.profile.findUnique({ where: { userId: users[who].id } }))
+        ?.avatarUrl;
+    const files = () => {
+      const directory = avatarsDirectory(process.env.DATABASE_URL ?? '');
+      return existsSync(directory) ? readdirSync(directory).length : 0;
+    };
+
+    it('is uploaded, shown everywhere, replaced and removed', async () => {
+      const filesBefore = files();
+      const first = await upload('alice', await picture('png')).expect(200);
+      const { avatarUrl } = first.body as { avatarUrl: string };
+      expect(avatarUrl).toMatch(/^\/media\/avatars\/[0-9a-f-]{36}\.jpg$/);
+
+      // The file itself, like the app loads it.
+      const file = await api().get(avatarUrl).expect(200);
+      expect(file.headers['content-type']).toBe('image/jpeg');
+      // The home screen, after a new login, and what another student sees.
+      await login('alice');
+      const me = await as('alice').get('/api/v1/auth/me').expect(200);
+      expect(JSON.stringify(me.body)).toContain(avatarUrl);
+      const seen = await as('bob').get(`/api/v1/profiles/${users.alice.id}`);
+      expect((seen.body as Json).avatarUrl).toBe(avatarUrl);
+      expect(await avatarOf('bob')).toBeNull();
+
+      const second = await upload(
+        'alice',
+        await picture('webp'),
+        'image/webp',
+      ).expect(200);
+      const replaced = (second.body as { avatarUrl: string }).avatarUrl;
+      expect(replaced).not.toBe(avatarUrl);
+      await api().get(avatarUrl).expect(404);
+      await api().get(replaced).expect(200);
+      expect(files()).toBe(filesBefore + 1);
+
+      const removed = await as('alice').delete(URL_PATH).expect(200);
+      expect((removed.body as Json).avatarUrl).toBeNull();
+      await api().get(replaced).expect(404);
+      expect(files()).toBe(filesBefore);
+    });
+
+    it('stays as it was after invalid and oversized files', async () => {
+      await upload('bob', await picture('jpeg'), 'image/jpeg').expect(200);
+      const before = await avatarOf('bob');
+      const big = Buffer.concat([await picture('png')], 6 * 1024 * 1024);
+
+      for (const [data, type, status, code] of [
+        [
+          Buffer.from('<?php // not a picture'),
+          'image/png',
+          400,
+          'INVALID_IMAGE',
+        ],
+        [await picture('gif'), 'image/jpeg', 400, 'INVALID_IMAGE'],
+        [Buffer.from('{}'), 'application/json', 400, 'INVALID_IMAGE'],
+        [big, 'image/png', 413, 'IMAGE_TOO_LARGE'],
+      ] as const) {
+        const res = await upload('bob', data, type).expect(status);
+        expect((res.body as Json).code).toBe(code);
+      }
+
+      expect(await avatarOf('bob')).toBe(before);
+      await api().get(String(before)).expect(200);
+      await as('bob').delete(URL_PATH).expect(200);
+    });
+  });
+
   // ─────────────────────────────── Authentication ───────────────────────────────
 
   describe('authentication', () => {
     it.each([
       ['get', '/api/v1/profiles/me'],
       ['patch', '/api/v1/profiles/me'],
+      ['put', '/api/v1/profiles/me/avatar'],
+      ['delete', '/api/v1/profiles/me/avatar'],
       ['get', `/api/v1/profiles/${UNKNOWN_ID}`],
       ['get', '/api/v1/skills/categories'],
       ['get', '/api/v1/skills'],

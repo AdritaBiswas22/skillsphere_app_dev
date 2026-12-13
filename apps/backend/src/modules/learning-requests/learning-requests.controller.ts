@@ -140,7 +140,7 @@ export class LearningRequestsController {
   @ApiConflictResponse({
     type: ErrorResponseDto,
     description:
-      'REQUEST_NOT_PENDING, REQUEST_TIME_PASSED, PARTICIPANT_UNAVAILABLE or SESSION_CONFLICT',
+      'REQUEST_NOT_PENDING, REQUEST_TIME_PASSED, PARTICIPANT_UNAVAILABLE, SESSION_CONFLICT or NOT_ENOUGH_CREDITS',
   })
   accept(
     @CurrentUser() user: AuthenticatedUser,

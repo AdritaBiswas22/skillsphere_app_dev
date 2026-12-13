@@ -1,8 +1,28 @@
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import { CreditsService } from '../credits/credits.service.js';
+import { ifLaunched } from '../credits/launch.js';
 import { LearningRequestsController } from '../learning-requests/learning-requests.controller.js';
 import { LearningRequestsService } from '../learning-requests/learning-requests.service.js';
+import type { NotificationEvents } from '../notifications/notification-events.js';
+import type { VideoRooms } from '../video/video-rooms.js';
 import { SessionsController } from './sessions.controller.js';
 import { SessionsService } from './sessions.service.js';
+
+const events = {
+  requestReceived: vi.fn(),
+  requestAccepted: vi.fn(),
+  requestDeclined: vi.fn(),
+  requestWithdrawn: vi.fn(),
+  rescheduleProposed: vi.fn(),
+  rescheduleAccepted: vi.fn(),
+  rescheduleDeclined: vi.fn(),
+  rescheduleWithdrawn: vi.fn(),
+  sessionCancelled: vi.fn(),
+  sessionConfirmed: vi.fn(),
+};
+const checkVideoRooms = vi.fn();
+const notificationEvents = events as unknown as NotificationEvents;
+beforeEach(() => vi.clearAllMocks());
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 const LEARNER = '01900000-0000-7000-8000-000000000001';
@@ -96,6 +116,8 @@ function createPrismaMock() {
       updateMany: vi.fn(),
     },
     $executeRaw: vi.fn().mockResolvedValue(1),
+    // Credits: a free session (e2e tests cover paid ones).
+    $queryRaw: vi.fn().mockResolvedValue([{ paid: false, held: 0 }]),
     $transaction: vi.fn(),
   };
   // Interactive transactions run the callback with the same mock; batches resolve all.
@@ -131,7 +153,11 @@ describe('LearningRequestsService', () => {
 
   beforeEach(() => {
     prisma = createPrismaMock();
-    service = new LearningRequestsService(prisma as unknown as PrismaService);
+    service = new LearningRequestsService(
+      prisma as unknown as PrismaService,
+      notificationEvents,
+      new CreditsService(),
+    );
     // Happy-path defaults.
     prisma.user.findFirst.mockResolvedValue({ id: 'x' });
     prisma.userSkill.findFirst.mockResolvedValue({ id: 'listing' });
@@ -386,7 +412,12 @@ describe('SessionsService', () => {
 
   beforeEach(() => {
     prisma = createPrismaMock();
-    service = new SessionsService(prisma as unknown as PrismaService);
+    service = new SessionsService(
+      prisma as unknown as PrismaService,
+      notificationEvents,
+      new CreditsService(),
+      { check: checkVideoRooms } as unknown as VideoRooms,
+    );
     prisma.learningSession.updateMany.mockResolvedValue({ count: 1 });
   });
 
@@ -515,6 +546,7 @@ describe('SessionsService', () => {
           }),
         );
       await service.acceptReschedule(TEACHER, SESS, NOW);
+      expect(checkVideoRooms).toHaveBeenCalledOnce();
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(
         prisma.learningSession.findFirst.mock.calls[1][0].where.id,
@@ -530,6 +562,7 @@ describe('SessionsService', () => {
           startsAt: new Date('2026-12-06T10:00:00Z'),
           endsAt: new Date('2026-12-06T11:00:00Z'),
           timezone: 'Asia/Dhaka',
+          ...ifLaunched({ creditCost: 0 }),
           proposedStartsAt: null,
           proposedEndsAt: null,
           proposedTimezone: null,
@@ -604,6 +637,7 @@ describe('SessionsService', () => {
         }),
       );
     await service.cancel(LEARNER, SESS, { reason: 'sick' }, NOW);
+    expect(checkVideoRooms).toHaveBeenCalledOnce();
     expect(prisma.learningSession.updateMany.mock.calls[0][0]).toMatchObject({
       where: { id: SESS, status: 'SCHEDULED' },
       data: {
@@ -644,7 +678,7 @@ describe('SessionsService', () => {
 
     const later = new Date('2026-12-05T11:00:00Z');
     prisma.learningSession.findFirst
-      .mockResolvedValueOnce(sessionRow())
+      .mockResolvedValueOnce(sessionRow({ teacherConfirmedAt: later }))
       .mockResolvedValueOnce(
         sessionRow({
           status: 'COMPLETED',

@@ -17,6 +17,7 @@ import { UuidParamPipe } from '../../common/pipes/uuid-param.pipe.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import {
   CancelSessionDto,
+  ReportProblemDto,
   RescheduleProposalDto,
   SessionDto,
   SessionListQueryDto,
@@ -109,7 +110,7 @@ export class SessionsController {
   @ApiConflictResponse({
     type: ErrorResponseDto,
     description:
-      'NO_RESCHEDULE_PROPOSAL, SESSION_ALREADY_STARTED or SESSION_CONFLICT',
+      'NO_RESCHEDULE_PROPOSAL, SESSION_ALREADY_STARTED, SESSION_CONFLICT or NOT_ENOUGH_CREDITS',
   })
   acceptProposal(
     @CurrentUser() user: AuthenticatedUser,
@@ -160,13 +161,13 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Cancel a scheduled session',
     description:
-      'Either participant; affects both. Completed or cancelled sessions cannot be cancelled.',
+      'Either participant, before the start; affects both. The learner gets all credits back, or half when cancelling in the last 24 hours (the teacher gets the other half).',
   })
   @ApiParam({ name: 'sessionId', format: 'uuid' })
   @ApiOkResponse({ type: SessionDto })
   @ApiConflictResponse({
     type: ErrorResponseDto,
-    description: 'SESSION_NOT_SCHEDULED',
+    description: 'SESSION_NOT_SCHEDULED or SESSION_ALREADY_STARTED',
   })
   cancel(
     @CurrentUser() user: AuthenticatedUser,
@@ -178,19 +179,41 @@ export class SessionsController {
 
   @Patch(':sessionId/complete')
   @ApiOperation({
-    summary: 'Mark a session completed',
-    description: 'Either participant, after the end time.',
+    summary: 'Confirm that a session took place',
+    description:
+      'Each participant, after the end time. When both confirmed, the session is completed and the teacher gets the credits.',
   })
   @ApiParam({ name: 'sessionId', format: 'uuid' })
   @ApiOkResponse({ type: SessionDto })
   @ApiConflictResponse({
     type: ErrorResponseDto,
-    description: 'SESSION_NOT_ENDED or SESSION_NOT_SCHEDULED',
+    description: 'SESSION_NOT_ENDED, SESSION_NOT_SCHEDULED or SESSION_DISPUTED',
   })
   complete(
     @CurrentUser() user: AuthenticatedUser,
     @Param('sessionId', UuidParamPipe) sessionId: string,
   ): Promise<SessionDto> {
     return this.sessions.complete(user.id, sessionId);
+  }
+
+  @Patch(':sessionId/dispute')
+  @ApiOperation({
+    summary: 'Report a problem with a session',
+    description:
+      'Either participant, from the start until the session is completed. The credits stay held until an administrator decides.',
+  })
+  @ApiParam({ name: 'sessionId', format: 'uuid' })
+  @ApiOkResponse({ type: SessionDto })
+  @ApiConflictResponse({
+    type: ErrorResponseDto,
+    description:
+      'SESSION_NOT_STARTED, SESSION_NOT_SCHEDULED or SESSION_DISPUTED',
+  })
+  reportProblem(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('sessionId', UuidParamPipe) sessionId: string,
+    @Body() dto: ReportProblemDto,
+  ): Promise<SessionDto> {
+    return this.sessions.reportProblem(user.id, sessionId, dto);
   }
 }

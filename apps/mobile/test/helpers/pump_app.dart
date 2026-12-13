@@ -25,6 +25,9 @@ Future<void> pumpApp(
   String? goTo,
   List<Override> overrides = const [],
   ChatTransportFactory? chatTransportFactory,
+
+  /// App lifecycle changes the test sends (none by default).
+  Stream<AppLifecycleState>? lifecycle,
 }) async {
   tester.view.physicalSize = const Size(1080, 2400);
   tester.view.devicePixelRatio = 2.625;
@@ -37,6 +40,7 @@ Future<void> pumpApp(
           storage: storage,
           adapter: adapter,
           chatTransportFactory: chatTransportFactory,
+          lifecycle: lifecycle,
         ),
         ...overrides,
       ],

@@ -78,6 +78,8 @@ socket.on('connect_error', (err) => console.log(err.data.code)); // e.g. ACCESS_
 | server → client | `message:new` | `{ message, conversation: { id, lastSeq, lastMessageAt, unreadCount } }` | – |
 | server → client | `conversation:read` | `{ conversationId, userId, lastReadSeq }` | – |
 | server → client | `chat:error` | `{ code, message }`, sent just before the server closes the socket | – |
+| server → client | `bookings:changed` | `{}`: another student changed one of your learning requests or sessions, so load them again | – |
+| server → client | `notification:new` | A new notification (see [NOTIFICATIONS.md](NOTIFICATIONS.md)) | – |
 
 **Who receives what:**
 - **`message:new`** goes to every socket of both participants **except the socket that sent it**, which gets the acknowledgement instead. HTTP sends reach all sockets of both students. `unreadCount` is computed for each recipient.
@@ -142,4 +144,4 @@ socket.on('connect_error', (err) => console.log(err.data.code)); // e.g. ACCESS_
 
 ## Out of scope for Phase 9
 
-Typing indicators, attachments, editing, deleting, blocking, reporting and push notifications.
+Typing indicators, attachments, editing, deleting, blocking and reporting. Notifications were added in Phase 10.

@@ -68,6 +68,8 @@ class FakeHttpAdapter implements HttpClientAdapter {
       query: Map.of(options.queryParameters),
     );
     requests.add(request);
+    // Like a real connection: read what is sent (reports upload progress).
+    if (options.data is Uint8List) await requestStream?.drain<void>();
     final response = await handler(request);
     if (response.delay > Duration.zero) {
       await Future<void>.delayed(response.delay);

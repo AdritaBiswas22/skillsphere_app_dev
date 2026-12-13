@@ -7,6 +7,9 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { CreditsService } from '../credits/credits.service.js';
+import { ifLaunched } from '../credits/launch.js';
+import { NotificationEvents } from '../notifications/notification-events.js';
 import { VISIBLE_STUDENT_WHERE } from '../profiles/visibility.js';
 import { OFFERED_SKILL_WHERE } from '../skills/skill-listing.mapper.js';
 import {
@@ -47,7 +50,11 @@ const ELIGIBLE_STUDENT = {
  */
 @Injectable()
 export class LearningRequestsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: NotificationEvents,
+    private readonly credits: CreditsService,
+  ) {}
 
   async create(
     requesterId: string,
@@ -152,7 +159,9 @@ export class LearningRequestsService {
         },
         select: REQUEST_SELECT,
       });
-      return toRequestDto(row, requesterId, now);
+      const request = toRequestDto(row, requesterId, now);
+      await this.events.requestReceived(request);
+      return request;
     } catch (error) {
       // The partial unique index is the real guard (also against two parallel sends).
       if (isUniqueViolation(error)) throw this.alreadyPending();
@@ -188,7 +197,8 @@ export class LearningRequestsService {
   /**
    * Accepts a received request and books the session - atomically:
    * the request becomes ACCEPTED and the session is created in ONE transaction,
-   * after locking both students' calendars and checking for overlaps. Any
+   * after locking both students' calendars, checking for overlaps and holding
+   * the learner's credits (requests from before the launch are free). Any
    * failure rolls everything back (the request stays PENDING).
    */
   async accept(
@@ -197,7 +207,7 @@ export class LearningRequestsService {
     now: Date = new Date(),
   ): Promise<AcceptLearningRequestResultDto> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         // Conditional update: only the recipient, only while PENDING. A second
         // concurrent accept waits for this row lock, then matches 0 rows.
         const { count } = await tx.learningRequest.updateMany({
@@ -255,6 +265,7 @@ export class LearningRequestsService {
           );
         }
 
+        const cost = await this.credits.sessionCost(tx, requestId, window);
         const session = await tx.learningSession.create({
           data: {
             requestId,
@@ -265,9 +276,11 @@ export class LearningRequestsService {
             endsAt: request.proposedEndsAt,
             timezone: request.timezone,
             location: request.location,
+            ...ifLaunched({ creditCost: cost }),
           },
           select: SESSION_SELECT,
         });
+        await this.credits.hold(tx, session, cost, `book:${session.id}`);
         const updated = await tx.learningRequest.findUniqueOrThrow({
           where: { id: requestId },
           select: REQUEST_SELECT,
@@ -277,6 +290,8 @@ export class LearningRequestsService {
           session: toSessionDto(session, userId, now),
         };
       });
+      await this.events.requestAccepted(result.request, result.session);
+      return result;
     } catch (error) {
       // Database backstops: the overlap trigger and the unique request_id.
       if (isOverlapViolation(error)) throw sessionConflict();
@@ -306,7 +321,9 @@ export class LearningRequestsService {
     });
     if (count === 0)
       await this.explainRefusal(this.prisma, userId, requestId, 'reject');
-    return this.get(userId, requestId, now);
+    const request = await this.get(userId, requestId, now);
+    await this.events.requestDeclined(request);
+    return request;
   }
 
   async cancel(
@@ -320,7 +337,9 @@ export class LearningRequestsService {
     });
     if (count === 0)
       await this.explainRefusal(this.prisma, userId, requestId, 'cancel');
-    return this.get(userId, requestId, now);
+    const request = await this.get(userId, requestId, now);
+    this.events.requestWithdrawn(request);
+    return request;
   }
 
   // ─────────────────────────────── helpers ───────────────────────────────

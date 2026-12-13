@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../shared/widgets/student_avatar.dart';
 import '../../data/profile_models.dart';
 
 const _months = [
@@ -26,30 +27,33 @@ String formatMonthYear(DateTime date) {
 
 /// Avatar, name, headline and university at the top of a profile.
 class ProfileHeader extends StatelessWidget {
-  const ProfileHeader({required this.profile, this.subtitle, super.key});
+  const ProfileHeader({
+    required this.profile,
+    this.subtitle,
+    this.avatar,
+    super.key,
+  });
 
   final PublicProfile profile;
 
   /// Extra line under the name (e.g. the legal name on "My profile").
   final String? subtitle;
 
+  /// Replaces the plain picture ("My profile" shows one that can be changed).
+  final Widget? avatar;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final initial = profile.displayName.characters.first.toUpperCase();
     return Column(
       children: [
-        CircleAvatar(
-          radius: 40,
-          backgroundColor: scheme.primaryContainer,
-          child: Text(
-            initial,
-            style: text.headlineMedium?.copyWith(
-              color: scheme.onPrimaryContainer,
+        avatar ??
+            StudentAvatar(
+              name: profile.displayName,
+              imageUrl: profile.avatarUrl,
+              radius: 40,
             ),
-          ),
-        ),
         const SizedBox(height: AppSpacing.md),
         Text(
           profile.displayName,

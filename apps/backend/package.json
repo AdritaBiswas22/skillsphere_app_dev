@@ -29,7 +29,10 @@
     "prisma:status": "prisma migrate status",
     "prisma:studio": "prisma studio",
     "prisma:deploy": "prisma migrate deploy",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "demo:seed": "tsx prisma/demo/seed.ts",
+    "demo:start": "nest build && tsx prisma/demo/start.ts",
+    "demo:reset": "tsx prisma/demo/reset.ts && npm run demo:seed"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -44,12 +47,17 @@
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "bullmq": "6.7.8",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "firebase-admin": "14.5.1",
     "helmet": "^8.3.0",
+    "ioredis": "5.11.1",
+    "livekit-server-sdk": "2.20.1",
     "nodemailer": "10.6.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sharp": "0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

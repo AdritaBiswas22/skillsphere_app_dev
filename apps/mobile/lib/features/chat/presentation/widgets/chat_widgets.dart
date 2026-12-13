@@ -10,31 +10,6 @@ import '../../application/chat_connection.dart';
 import '../../data/chat_repository.dart';
 import '../../data/chat_socket.dart';
 
-/// The other student's avatar: their initial, like everywhere else in the app.
-class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({required this.name, this.radius = 22, super.key});
-
-  final String name;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: scheme.primaryContainer,
-      child: Text(
-        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-        style: TextStyle(
-          color: scheme.onPrimaryContainer,
-          fontSize: radius * 0.8,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
 /// A small count bubble; nothing at all for 0. Its size always comes from
 /// the count (22 × 22 circle for one digit, a pill for more), never from the
 /// space around it - so it also stays round in a tall slot such as a

@@ -47,6 +47,19 @@ class PagedState<T> {
 
   bool get hasMore => page < totalPages;
   bool get isEmpty => !loading && error == null && items.isEmpty;
+
+  /// The same state with other [items] (and totals, when they changed too).
+  PagedState<T> withItems(List<T> items, {int? total, int? totalPages}) =>
+      PagedState(
+        items: items,
+        page: page,
+        totalPages: totalPages ?? this.totalPages,
+        total: total ?? this.total,
+        loading: loading,
+        loadingMore: loadingMore,
+        error: error,
+        lastPage: lastPage,
+      );
 }
 
 /// Shared paging logic: one first-page load at a time (out-of-date responses
@@ -69,6 +82,31 @@ abstract class PagedListController<T> extends Notifier<PagedState<T>> {
       if (generation != _generation) return;
       _set(PagedState<T>(error: error));
     }
+  }
+
+  /// Loads the pages shown now again, without a spinner or losing the scroll
+  /// position. If that fails, the list stays as it is.
+  Future<void> refreshInPlace() async {
+    final shown = state;
+    if (shown.loading || shown.loadingMore || shown.items.isEmpty) {
+      return reload();
+    }
+    final generation = ++_generation;
+    final items = <T>[];
+    PageResult<T> page;
+    var number = 0;
+    try {
+      do {
+        page = await fetchPage(++number);
+        items.addAll(page.items);
+      } while (number < shown.page && number < page.totalPages);
+    } on ApiException {
+      return;
+    }
+    if (generation != _generation || !ref.mounted) return;
+    // "Load more" started meanwhile: its page wouldn't fit any more.
+    if (!identical(state, shown)) return reload();
+    _set(_fromPage(const [], page).withItems(items));
   }
 
   Future<void> loadMore() async {

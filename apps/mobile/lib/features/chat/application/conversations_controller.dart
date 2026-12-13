@@ -129,7 +129,9 @@ class ConversationsController extends PagedListController<Conversation> {
         _onMessage(event);
       case ReadUpdatedEvent():
         _onRead(event);
-      case ChatErrorEvent():
+      case ChatErrorEvent() ||
+          NotificationsChangedEvent() ||
+          BookingsChangedEvent():
         break;
     }
   }
@@ -205,16 +207,7 @@ class ConversationsController extends PagedListController<Conversation> {
     int? newTotal,
     int? newTotalPages,
   }) {
-    state = PagedState(
-      items: items,
-      page: state.page,
-      totalPages: newTotalPages ?? state.totalPages,
-      total: newTotal ?? state.total,
-      loading: state.loading,
-      loadingMore: state.loadingMore,
-      error: state.error,
-      lastPage: state.lastPage,
-    );
+    state = state.withItems(items, total: newTotal, totalPages: newTotalPages);
   }
 }
 
@@ -266,7 +259,9 @@ class UnreadSummaryController extends AsyncNotifier<UnreadSummary> {
       final relevant = switch (event) {
         MessageNewEvent(:final message) => message.senderId != me,
         ReadUpdatedEvent(:final userId) => userId == me,
-        ChatErrorEvent() => false,
+        ChatErrorEvent() ||
+        NotificationsChangedEvent() ||
+        BookingsChangedEvent() => false,
       };
       if (relevant) _refreshSoon();
     });
