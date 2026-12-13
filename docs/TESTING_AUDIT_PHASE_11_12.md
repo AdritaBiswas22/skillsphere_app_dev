@@ -1,6 +1,6 @@
 # Testing audit: Phase 11 and Phase 12
 
-Run on 2026-12-10 against the current repository (HEAD `509ba2e`, with all uncommitted Phase 10–12 work).
+Run on 2026-12-10 against the current repository (HEAD `206cb73`, with all uncommitted Phase 10–12 work).
 Every result marked *this run* was executed today; older results are listed separately in section 5.
 
 **Statuses:** PASSED (executed successfully) · FAILED (executed and failed) · PARTIALLY TESTED (some

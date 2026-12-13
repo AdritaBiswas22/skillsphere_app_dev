@@ -59,7 +59,7 @@ end-to-end dispute). D7 stays a rule: use Chrome or Edge for the dashboard.
 | P11 | **Android release signing** | `build.gradle.kts`: release builds are signed with the **debug key** (`TODO`); no `key.properties` | An upload keystore kept outside Git, `key.properties` (ignored by Git), release `signingConfig`, Play App Signing |
 | P12 | **Android release configuration** | `applicationId com.adritabiswas.skillsphere`; cleartext HTTP allowed only in the **debug** manifest (`network_security_config`) | Release build with the HTTPS API address (`--dart-define=API_BASE_URL=https://…`), version code and name, a decision on code shrinking, store listing, privacy policy and data-safety form |
 | P13 | **Production admin accounts** | The only admin is the seeded `admin@skillsphere.example` | Create real named admin accounts through a reviewed one-off procedure; the seed admin must not exist in production |
-| P14 | **Source control** | 165 uncommitted entries on `main` (HEAD `509ba2e`) | Commit and tag the release (each needs approval); deploy only from a tagged commit |
+| P14 | **Source control** | 165 uncommitted entries on `main` (HEAD `206cb73`) | Commit and tag the release (each needs approval); deploy only from a tagged commit |
 | P15 | **Firebase push** | Not configured in the demo | Production Firebase project and service account, so push notifications work for the phone apps |
 
 ### Optional for production (recommended)
