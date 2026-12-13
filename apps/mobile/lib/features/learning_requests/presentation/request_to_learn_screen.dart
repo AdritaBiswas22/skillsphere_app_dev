@@ -181,7 +181,7 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
           );
       messenger.showSnackBar(
         SnackBar(
-          content: Text('Request sent to ${widget.profile.displayName}.'),
+          content: Text('Request sent to ${widget.profile.displayName}'),
         ),
       );
       router.pushReplacement(Routes.learningRequest(request.id));

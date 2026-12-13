@@ -118,7 +118,7 @@ void main() {
         expect(start.isUtc, isTrue);
         expect(start.toLocal().hour, 18); // default: tomorrow 18:00 local
 
-        expect(find.text('Request sent to Leo K..'), findsOneWidget);
+        expect(find.text('Request sent to Leo K.'), findsOneWidget);
         expect(find.text('Learning request'), findsOneWidget); // details screen
         expect(find.byKey(const Key('requestDetail.cancel')), findsOneWidget);
       },
