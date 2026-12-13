@@ -342,4 +342,8 @@ Design: [ARCHITECTURE.md](ARCHITECTURE.md#profile-pictures). No database change.
   - [x] 13.2 The demo reset steps with learning credits, tried on a temporary database (2026-12-12): all students get 10 credits, the sample sessions settle correctly, a second run adds nothing. `skillsphere_demo` was not reset
   - [x] 13.3 README and [DEMO.md](DEMO.md) brought up to date (2026-12-12)
   - [ ] Still open: the postponed phone tests (8, 15, 19) and iOS, see Phase 11.5
-- [ ] Phase 14 – Deployment
+- [~] Phase 14 – Deployment
+  - [x] 14.1 Online since 2026-12-13: backend on Render, PostgreSQL on Neon, pictures on Cloudinary, video classes on LiveKit, with fictional students
+  - [x] 14.2 Signed release APK, tried on two real phones with the online backend (2026-12-13)
+  - [x] 14.3 App icon, Play Store pictures, README, and a GitHub Actions check for Android and iOS (2026-12-13)
+  - [ ] Still open: online emails, reminders, push notifications and the dashboard
