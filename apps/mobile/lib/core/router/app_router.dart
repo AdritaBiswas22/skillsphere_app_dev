@@ -146,10 +146,13 @@ abstract final class Routes {
   }
 }
 
+// Back to the session page
 /// Closes the current screen, or - if it was opened directly (e.g. from a
 /// link) and nothing is underneath - goes to [fallback] instead.
+// A helper for “back to the session”
 void popOrGo(BuildContext context, String fallback) {
   final router = GoRouter.of(context);
+  // Is there a screen before? Go back. Else open the session page
   router.canPop() ? router.pop() : router.go(fallback);
 }
 

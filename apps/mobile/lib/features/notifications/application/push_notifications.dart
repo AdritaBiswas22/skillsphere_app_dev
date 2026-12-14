@@ -24,9 +24,13 @@ String? notificationRoute(
   bool admin = false,
 }) {
   if (admin && type == NotificationType.sessionDispute) return null;
+  // Notification in the list: which screen opens
   return switch (type.entity) {
+    // About a request: open the request
     NotificationEntity.learningRequest => Routes.learningRequest(entityId),
+    // About a session: open the session
     NotificationEntity.session => Routes.session(entityId),
+    // About a message: open the chat
     NotificationEntity.conversation => Routes.chat(entityId),
     null => null,
   };

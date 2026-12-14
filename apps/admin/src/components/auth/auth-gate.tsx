@@ -43,6 +43,8 @@ function FullPageStatus({ text }: { text: string }) {
  * no data: everything comes from the API with the in-memory access token, so
  * this gate is about the screen, and the API is what actually protects data.
  */
+// Dashboard door: only a signed-in admin can enter
+// This part stands around every admin page
 export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuthState();
   const router = useRouter();
@@ -54,11 +56,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const signedOutReason = auth.status === "signed-out" ? auth.reason : null;
   useEffect(() => {
+    // Not signed in? Go to the sign-in page
     if (signedOutReason !== null) {
       router.replace(loginTarget(pathname, signedOutReason));
     }
   }, [signedOutReason, pathname, router]);
 
+  // Signed in: show the page
   if (auth.status === "signed-in") return children;
 
   if (auth.status === "unavailable") {

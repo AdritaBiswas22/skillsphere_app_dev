@@ -397,14 +397,19 @@ class MessageBubble extends StatelessWidget {
                               color: foreground.withValues(alpha: 0.75),
                             ),
                           ),
+                          // Sent tick and Seen ticks
+                          // Only under my own messages
                           if (status != null) ...[
                             const SizedBox(width: AppSpacing.xs),
                             Icon(
                               status == MessageStatus.seen
+                                  // Seen: two ticks
                                   ? Icons.done_all_rounded
+                                  // Sent: one tick
                                   : Icons.done_rounded,
                               size: 15,
                               color: foreground.withValues(alpha: 0.85),
+                              // The word for a screen reader
                               semanticLabel: status == MessageStatus.seen
                                   ? 'Seen'
                                   : 'Sent',
@@ -502,12 +507,15 @@ class PendingBubble extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Retry button and Delete button of a message
+            // Delete: remove it from the screen
             TextButton(
               key: const Key('pending.discard'),
               style: TextButton.styleFrom(minimumSize: const Size(48, 40)),
               onPressed: onDiscard,
               child: const Text('Delete'),
             ),
+            // Retry, only if it can help
             if (pending.retryable)
               TextButton.icon(
                 key: const Key('pending.retry'),
@@ -549,21 +557,28 @@ class _ComposerState extends ConsumerState<_Composer> {
     super.dispose();
   }
 
+  // Send message button: what it does
   void _send() {
     final provider = chatThreadProvider(widget.conversationId);
     final before = ref.read(provider).pending.length;
+    // Give the text to the controller
     unawaited(ref.read(provider.notifier).send(_text.text));
     // send() adds the pending bubble synchronously when it accepts the
     // message; only then is the typed text cleared.
+    // Message accepted: empty the text field
     if (ref.read(provider).pending.length > before) _text.clear();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Send message button: check the text
+    // Cut empty spaces at the start and the end
     final trimmed = _text.text.trim();
     final length = ChatFormat.length(trimmed);
+    // More than 2,000 characters is too long
     final tooLong = length > ChatFormat.maxLength;
+    // The button works only with a good text
     final canSend = trimmed.isNotEmpty && !tooLong;
     return Material(
       color: scheme.surface,
@@ -579,6 +594,8 @@ class _ComposerState extends ConsumerState<_Composer> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
+                // Message text field and Send message button
+                // The text field
                 child: TextField(
                   key: const Key('chat.input'),
                   controller: _text,
@@ -601,9 +618,11 @@ class _ComposerState extends ConsumerState<_Composer> {
               const SizedBox(width: AppSpacing.sm),
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
+                // The round Send button
                 child: IconButton.filled(
                   key: const Key('chat.send'),
                   tooltip: 'Send',
+                  // Empty text: the button is grey and off
                   onPressed: canSend ? _send : null,
                   icon: const Icon(Icons.send_rounded),
                 ),

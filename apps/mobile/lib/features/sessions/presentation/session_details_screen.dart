@@ -88,20 +88,29 @@ class _DetailsState extends ConsumerState<_Details> {
     Future<T> Function() action,
     String Function(T result) success,
   ) async {
+    // All session buttons: run the action and show a message
+    // Switch all buttons off
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
+      // Run the action and wait
       final text = success(await action());
+      // Show the result at the bottom
       messenger.showSnackBar(SnackBar(content: Text(text)));
     } on ApiException catch (error) {
+      // Or show the error
       messenger.showSnackBar(SnackBar(content: Text(friendlyErrorText(error))));
     } finally {
+      // Switch the buttons on again
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  // Accept new time button: what it does
   Future<void> _acceptProposal() async {
+    // The proposed time
     final p = s.proposal!;
+    // The confirm window with the new time
     final ok = await confirmBookingAction(
       context,
       title: 'Move the session?',
@@ -110,9 +119,12 @@ class _DetailsState extends ConsumerState<_Details> {
       confirmLabel: 'Accept new time',
       confirmKey: const Key('acceptProposal.confirm'),
     );
+    // Back: stop here
     if (!ok || !mounted) return;
     await _run(
+      // Send “accept”
       () => ref.read(bookingActionsProvider).acceptReschedule(s.id),
+      // The small message after it
       (_) => 'Session moved to the new time.',
     );
   }
@@ -135,13 +147,18 @@ class _DetailsState extends ConsumerState<_Details> {
       // The refund may have changed while this screen was open.
       setState(() => _busy = true);
       try {
+        // Cancel session button: show the refund
+        // Load the session again, because the refund may have changed
         final now = await ref.refresh(sessionDetailProvider(s.id).future);
         if (!now.canCancel) return;
+        // Who would get the credits now?
         final split = now.ifCancelledNow;
         if (split != null) {
           credits =
+              // Write the exact amounts in the window
               '\n\nPrice: ${formatCredits(now.creditCost)}. If you cancel now:\n'
               '${_creditsText(split)}'
+              // Less than 24 hours: explain the half
               '${split.toTeacher > 0 ? '\n(Half, because it starts within 24 hours.)' : ''}';
         }
       } on ApiException {
@@ -151,6 +168,8 @@ class _DetailsState extends ConsumerState<_Details> {
       }
       if (!mounted) return;
     }
+    // Cancel session button: open the window for the reason
+    // The window with a text field
     final reason = await askOptionalReason(
       context,
       title: 'Cancel this session?',
@@ -161,56 +180,78 @@ class _DetailsState extends ConsumerState<_Details> {
       fieldKey: const Key('cancelSession.reason'),
       confirmKey: const Key('cancelSession.confirm'),
     );
+    // Back: stop here
     if (reason == null || !mounted) return;
+    // Cancel session button: send it
     await _run(
       () =>
+          // Send “cancel” with the reason
           ref.read(bookingActionsProvider).cancelSession(s.id, reason: reason),
+      // The small message
       (_) => 'Session cancelled.',
     );
   }
 
   Future<void> _complete() async {
+    // Confirm session button: open the confirm window
+    // Open the confirm window
     final ok = await confirmBookingAction(
       context,
       title: _bothConfirm
+          // The question
           ? 'Did the session take place?'
           : 'Mark as completed?',
       message: _bothConfirm
+          // Explain what happens, also with the credits
           ? 'The session is completed when both of you confirm it.'
                 '${s.creditCost > 0 ? ' The teacher then gets the credits.' : ''}'
           : 'This records the session as completed for both of you.',
       confirmLabel: 'Mark completed',
       confirmKey: const Key('completeSession.confirm'),
     );
+    // Back: stop here
     if (!ok || !mounted) return;
+    // Confirm session button: send it
     await _run(
+      // Send “complete” to the server
       () => ref.read(bookingActionsProvider).completeSession(s.id),
+      // Both confirmed? Then the session is completed
       (session) => session.status == SessionStatus.completed
           ? 'Session marked as completed.'
+          // Else tell who still has to confirm
           : 'Confirmed. Now ${s.other.displayName} has to confirm it too.',
     );
   }
 
   Future<void> _reportProblem() async {
+    // Report a problem button: open the window
+    // The window with a text field
     final reason = await askOptionalReason(
       context,
       title: 'Report a problem?',
       message:
+          // Explain what happens now
           'An administrator will review it and decide what happens to the '
           'session${s.creditCost > 0 ? ' and its credits' : ''}. Until then, the session can’t be completed, '
           'also not automatically${s.creditCost > 0 ? ', and its credits stay held' : ''}. '
           'You can’t undo this.\n\n'
+          // The other student does not see the reason
           '${s.other.displayName} will see that you reported a problem, but not your reason.',
       confirmLabel: 'Report problem',
       fieldKey: const Key('dispute.reason'),
       confirmKey: const Key('dispute.confirm'),
       label: 'What went wrong? (optional)',
+      // At most 500 characters
       maxLength: 500,
     );
+    // Back: stop here
     if (reason == null || !mounted) return;
+    // Report a problem button: send it
     await _run(
       () =>
+          // Send the report
           ref.read(bookingActionsProvider).reportProblem(s.id, reason: reason),
+      // The small message
       (_) => 'Problem reported.',
     );
   }
@@ -363,24 +404,34 @@ class _DetailsState extends ConsumerState<_Details> {
                   label: 'Place',
                   value: s.location!,
                 ),
+              // Cancelled text on the session page
+              // Show this line only for a cancelled session
               if (s.status == SessionStatus.cancelled && s.dispute == null)
                 InfoRow(
                   icon: Icons.cancel_outlined,
+                  // Who cancelled: “you” or the name
                   label: 'Cancelled by ${who(s.cancelledBy)}',
+                  // The reason, or “No reason given”
                   value: s.cancellationReason ?? 'No reason given',
                 ),
+              // Completed text on the session page
+              // Only for a completed session without a problem
               if (s.status == SessionStatus.completed &&
                   s.completedAt != null &&
                   s.dispute == null)
                 InfoRow(
                   icon: Icons.check_circle_outline_rounded,
+                  // Nobody confirmed? Then it was completed automatically
                   label: s.completedBy == null
                       ? 'Automatically completed'
                       : s.confirmedByMe && s.confirmedByOther
+                      // The text when both confirmed
                       ? 'Completed · confirmed by both of you'
                       : 'Marked completed by ${who(s.completedBy)}',
                   value: BookingFormat.date(context, s.completedAt!),
                 ),
+              // Decision on the session page
+              // Only if there is a decision
               if (_decision case final decision?) ...[
                 const SectionHeader('Decision on the reported problem'),
                 InfoRow(
@@ -390,8 +441,11 @@ class _DetailsState extends ConsumerState<_Details> {
                       'Decided by the SkillSphere team · '
                       '${BookingFormat.date(context, decision.decidedAt)}, '
                       '${BookingFormat.time(context, decision.decidedAt)}',
+                  // The outcome in simple words
                   value: _outcomeText(decision.outcome),
                 ),
+                // Decision on the session page: the note and the credits
+                // The note of the admin, if there is one
                 if (decision.note.isNotEmpty)
                   InfoRow(
                     key: const Key('sessionDetail.decision.note'),
@@ -399,12 +453,14 @@ class _DetailsState extends ConsumerState<_Details> {
                     label: 'Note from the SkillSphere team',
                     value: decision.note,
                   ),
+                // Who got the credits
                 InfoRow(
                   key: const Key('sessionDetail.decision.credits'),
                   icon: Icons.toll_outlined,
                   label: s.creditCost > 0
                       ? 'Credits · the price was ${formatCredits(s.creditCost)}'
                       : 'Credits',
+                  // The exact amounts of the server
                   value: _decisionCredits,
                 ),
               ],
@@ -435,31 +491,41 @@ class _DetailsState extends ConsumerState<_Details> {
                     amount: s.proposal!.creditCost - s.creditCost,
                   ),
               ],
+              // Next step box on the session page
+              // Is there a next step to explain?
               if (s.status == SessionStatus.scheduled && _nextStep != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 StatusBanner(
                   key: const Key('sessionDetail.nextStep'),
+                  // Red for a problem, else blue
                   tone: s.dispute == null ? BannerTone.info : BannerTone.error,
+                  // The text of the box
                   message: _nextStep!,
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
               JoinVideoClassButton(session: s),
+              // Accept new time button
+              // Only for the student who did not propose it
               if (s.canRespondToProposal) ...[
                 FilledButton.icon(
                   key: const Key('sessionDetail.acceptProposal'),
+                  // On tap: run _acceptProposal()
                   onPressed: _busy ? null : _acceptProposal,
                   icon: const Icon(Icons.check_rounded),
                   label: const Text('Accept new time'),
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                // Keep the current time button
                 OutlinedButton(
                   key: const Key('sessionDetail.declineProposal'),
                   onPressed: _busy
                       ? null
+                      // No extra question here, because nothing changes
                       : () => _run(
                           () => ref
                               .read(bookingActionsProvider)
+                              // Send “decline”. The old time stays
                               .declineReschedule(s.id),
                           (_) => 'Kept the current time.',
                         ),
@@ -467,6 +533,8 @@ class _DetailsState extends ConsumerState<_Details> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
+              // Withdraw my proposal button
+              // Only if this is my own proposal
               if (s.canWithdrawProposal) ...[
                 OutlinedButton(
                   key: const Key('sessionDetail.withdrawProposal'),
@@ -475,6 +543,7 @@ class _DetailsState extends ConsumerState<_Details> {
                       : () => _run(
                           () => ref
                               .read(bookingActionsProvider)
+                              // On tap: take the proposal back
                               .withdrawReschedule(s.id),
                           (_) => 'Proposal withdrawn.',
                         ),
@@ -482,55 +551,74 @@ class _DetailsState extends ConsumerState<_Details> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
+              // Confirm session button
+              // Only after the end, and only if I did not confirm yet
               if (s.canComplete) ...[
                 FilledButton.icon(
                   key: const Key('sessionDetail.complete'),
+                  // On tap: run _complete(). While it runs, the button is off
                   onPressed: _busy ? null : _complete,
                   icon: const Icon(Icons.task_alt_rounded),
+                  // The text on the button
                   label: Text(
                     _bothConfirm ? 'Confirm session' : 'Mark as completed',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
+              // Report a problem button
+              // Only after the start, and only once
               if (s.canReportProblem)
                 TextButton.icon(
                   key: const Key('sessionDetail.reportProblem'),
                   style: TextButton.styleFrom(
+                    // Red text, because this is a serious action
                     foregroundColor: Theme.of(context).colorScheme.error,
                   ),
+                  // On tap: run _reportProblem()
                   onPressed: _busy ? null : _reportProblem,
                   icon: const Icon(Icons.report_problem_outlined),
                   label: const Text('Report a problem'),
                 ),
+              // Review button
+              // Only after a completed session, and only once
               if (s.canReview)
                 FilledButton.icon(
                   key: const Key('sessionDetail.review'),
+                  // On tap: open the review screen
                   onPressed: () => context.push(Routes.writeReview(s.id)),
                   icon: const Icon(Icons.star_outline_rounded),
+                  // The name of the other student is in the text
                   label: Text('Review ${s.other.displayName}'),
                 ),
+              // Propose a new time button
+              // Only before the start
               if (s.canProposeReschedule) ...[
                 OutlinedButton.icon(
                   key: const Key('sessionDetail.reschedule'),
                   onPressed: _busy
                       ? null
+                      // On tap: open the screen with the new time
                       : () => context.push(Routes.rescheduleSession(s.id)),
                   icon: const Icon(Icons.edit_calendar_rounded),
                   label: Text(
                     s.proposal == null
+                        // The text changes if I already proposed a time
                         ? 'Propose a new time'
                         : 'Change my proposal',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
+              // Cancel session button
+              // Only if cancelling is still allowed
               if (s.canCancel)
                 TextButton.icon(
                   key: const Key('sessionDetail.cancel'),
                   style: TextButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.error,
                   ),
+                  // On tap: run _cancel()
                   onPressed: _busy ? null : _cancel,
                   icon: const Icon(Icons.event_busy_rounded),
                   label: const Text('Cancel session'),

@@ -35,14 +35,19 @@ void Function() _refreshOnChanges(
     });
   }
 
+  // Notifications: live update
+  // The live connection
   final connection = ref.read(chatConnectionProvider.notifier);
   final events = connection.events.listen((event) {
     final relevant = switch (event) {
+      // A new notification came: load again
       NotificationsChangedEvent() => true,
+      // I wrote a message: its notification is read now
       MessageNewEvent(:final message) => message.senderId == me,
       ReadUpdatedEvent(:final userId) => userId == me,
       ChatErrorEvent() || BookingsChangedEvent() => false,
     };
+    // Wait a very short time, then load once
     if (relevant) soon();
   });
   final connected = connection.connected.listen((_) => soon());
@@ -120,13 +125,19 @@ class NotificationsController extends PagedListController<AppNotification> {
     );
   }
 
+  // Mark all as read button: what it does
   Future<void> markAllRead() async {
+    // Tell the server
     await _repository.markAllRead();
+    // Change the entries on the screen to “read”
     _changed((items) => [for (final n in items) n.asRead()]);
   }
 
+  // Delete notification button: what it does
   Future<void> delete(AppNotification notification) async {
+    // Delete it on the server
     await _repository.delete(notification.id);
+    // Take it out of the list on the screen
     _changed((items) => items.where((n) => n.id != notification.id).toList());
   }
 

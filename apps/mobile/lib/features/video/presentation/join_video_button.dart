@@ -67,15 +67,20 @@ class _JoinVideoClassButtonState extends ConsumerState<JoinVideoClassButton> {
   }
 
   Future<void> _join() async {
+    // Join video class button: what it does
+    // Switch the button off
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
+    // Ask for the entry
     final refusal = await ref.read(videoCallProvider.notifier).join(s);
     if (!mounted) return;
     setState(() => _busy = false);
+    // No problem? Open the video screen
     if (refusal == null) {
       unawaited(context.push(Routes.videoCall(s.id)));
       return;
     }
+    // Else show why it did not work
     messenger.showSnackBar(
       SnackBar(
         key: const Key('joinVideo.refused'),
@@ -89,16 +94,23 @@ class _JoinVideoClassButtonState extends ConsumerState<JoinVideoClassButton> {
   Widget build(BuildContext context) {
     final call = ref.watch(videoCallProvider);
     final inThisCall = call.isActive && call.sessionId == s.id;
+    // Join video class button: when it is shown
     final now = ref.watch(clockProvider)();
+    // Is the class open now?
     if (!inThisCall && !isVideoClassOpen(s, now)) {
+      // No: show nothing
       return const SizedBox.shrink();
     }
+    // Join video class button
+    // Are we opening it at the moment?
     final joining = _busy || (inThisCall && call.phase == CallPhase.joining);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: FilledButton.icon(
         key: const Key('sessionDetail.joinVideo'),
+        // On tap: run _join()
         onPressed: joining ? null : _join,
+        // While opening: a small circle. Else: the camera icon
         icon: joining
             ? const SizedBox.square(
                 dimension: 18,
@@ -110,6 +122,7 @@ class _JoinVideoClassButtonState extends ConsumerState<JoinVideoClassButton> {
               ? 'Opening video class…'
               : inThisCall
               ? 'Return to video class'
+              // The text on the button
               : 'Join video class',
         ),
       ),

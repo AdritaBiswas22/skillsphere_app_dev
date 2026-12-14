@@ -29,12 +29,17 @@ const _signedOut = ApiException(
 class BookingChanges extends Notifier<int> {
   @override
   int build() {
+    // Live update when a booking changes
+    // The live connection, the same one as for the chat
     final connection = ref.watch(chatConnectionProvider.notifier);
+    // Count up. Every open list sees this and loads again
     void changed([Object? _]) => state++;
+    // Listen for “a booking has changed”
     final subscriptions = [
       connection.events
           .where((event) => event is BookingsChangedEvent)
           .listen(changed),
+      // Also load again when the connection is back
       connection.connected.listen(changed),
     ];
     ref.onDispose(() {
@@ -151,11 +156,15 @@ final nextSessionProvider = FutureProvider.autoDispose<LearningSession?>((
 
 // ─────────────────────────── learning credits ───────────────────────────
 
+// Credits card: load my credits
 /// My credits, or null while credits aren't launched (every session is free).
 /// Kept while signed in, so later errors aren't mistaken for "not launched".
 final creditsProvider = FutureProvider<Credits?>((ref) {
+  // Only for a signed-in student
   if (ref.watch(currentUserIdProvider) == null) throw _signedOut;
+  // A booking has changed: load the credits again
   ref.listen(bookingChangesProvider, (_, _) => ref.invalidateSelf());
+  // Ask the server for my credits
   return ref.watch(creditsRepositoryProvider).fetchCredits();
 }, retry: noAutomaticRetry);
 
@@ -238,6 +247,8 @@ class BookingActions {
 
   BookingsRepository get _repo => _ref.read(bookingsRepositoryProvider);
 
+  // Send request button: from the screen to the repository
+  // The screen calls this function
   Future<LearningRequest> sendRequest({
     required String recipientId,
     required String skillId,
@@ -245,6 +256,8 @@ class BookingActions {
     String? location,
     String? message,
   }) => _then(
+    // _then: run it, and then refresh all lists
+    // Give the data to the repository
     _repo.sendRequest(
       recipientId: recipientId,
       skillId: skillId,
@@ -296,26 +309,36 @@ class BookingActions {
         .submit(sessionId, rating: rating, comment: comment),
   );
 
+  // All booking buttons: this runs after every button
   /// Runs the action; on success (and also on a 409, which means the data
   /// changed elsewhere) refreshes everything booking-related.
   Future<T> _then<T>(Future<T> action) async {
     try {
+      // Wait for the answer of the server
       final result = await action;
+      // Success: load all lists again
       refreshAll();
       return result;
     } on ApiException catch (error) {
+      // Somebody changed it before me (409): also load again
       if (error.type == ApiErrorType.conflict) refreshAll();
+      // Give the error to the screen, so the screen can show it
       rethrow;
     }
   }
 
+  // All booking buttons: load the lists again
+  // After every booking button this function runs
   void refreshAll() {
+    // “invalidate” means: this data is old, load it again
     _ref.invalidate(requestListProvider);
     _ref.invalidate(requestDetailProvider);
     _ref.invalidate(pendingReceivedCountProvider);
     _ref.invalidate(sessionListProvider);
+    // The session page
     _ref.invalidate(sessionDetailProvider);
     _ref.invalidate(nextSessionProvider);
+    // The credits
     _ref.invalidate(creditsProvider);
     _ref.invalidate(creditHistoryProvider);
     _ref.invalidate(receivedReviewsProvider);

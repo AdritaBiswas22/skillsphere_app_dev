@@ -209,9 +209,12 @@ class VideoCallController extends Notifier<VideoCallState> {
     );
     final VideoAccess access;
     try {
+      // Join video class button: ask for the ticket
+      // Ask our server for a ticket
       access = await ref.read(videoRepositoryProvider).join(session.id);
     } on ApiException catch (error) {
       if (generation == _generation) state = const VideoCallState();
+      // Not allowed: give the reason back
       return JoinRefusal(
         videoJoinErrorText(error),
         sessionChanged: sessionMayHaveChanged(error),
@@ -222,6 +225,7 @@ class VideoCallController extends Notifier<VideoCallState> {
       return const JoinRefusal('The video class was closed.');
     }
     _access = access;
+    // Connect to the video room with this ticket
     unawaited(_firstConnect(generation, access));
     return null;
   }
@@ -245,28 +249,38 @@ class VideoCallController extends Notifier<VideoCallState> {
     }
   }
 
+  // Microphone button: what it does
   Future<void> toggleMicrophone() => _userMedia(() async {
     final engine = _engine;
     if (engine == null) return;
+    // The opposite of now
     final on = !state.snapshot.micOn;
+    // Tell LiveKit to switch the microphone
     final problem = await engine.setMicrophone(on);
     if (_engine != engine) return;
+    // It worked: remember my choice
     if (problem == null) _wantMic = on;
     state = state._with(
+      // Not allowed by the phone? Show the help text
       micProblem: on ? problem : null,
       cameraProblem: state.cameraProblem,
     );
   });
 
+  // Camera button: what it does
   Future<void> toggleCamera() => _userMedia(() async {
     final engine = _engine;
     if (engine == null) return;
+    // The opposite of now
     final on = !state.snapshot.cameraOn;
+    // Tell LiveKit to switch the camera
     final problem = await engine.setCamera(on);
     if (_engine != engine) return;
+    // It worked: remember my choice
     if (problem == null) _wantCamera = on;
     state = state._with(
       micProblem: state.micProblem,
+      // Not allowed by the phone? Show the help text
       cameraProblem: on ? problem : null,
     );
   });
@@ -310,17 +324,21 @@ class VideoCallController extends Notifier<VideoCallState> {
   Widget? otherVideo() => _engine?.otherVideo();
   Widget? myVideo() => _engine?.myVideo();
 
+  // Leave button: end the call
   /// Leaves the call and releases the camera and the microphone. The booked
   /// session stays as it is. Safe to call at any time, also while connecting
   /// or trying again.
   Future<void> leave() async {
     // The whole app is closing: onDispose has already let go of everything.
     if (!ref.mounted) return;
+    // Stop all open tries to connect
     _generation++;
     _session = null;
     _access = null;
     _cameraPaused = false;
+    // Forget the call
     state = const VideoCallState();
+    // Let the camera and the microphone go
     await _close();
   }
 

@@ -185,35 +185,47 @@ class SessionTimeFields extends StatelessWidget {
         Row(
           children: [
             Expanded(
+              // Date button
+              // The date button on the form
               child: OutlinedButton.icon(
                 key: const Key('time.date'),
                 onPressed: !enabled
                     ? null
+                    // On tap: open the calendar of Flutter
                     : () async {
                         final today = DateUtils.dateOnly(now);
                         final picked = await showDatePicker(
                           context: context,
                           initialDate: date.isBefore(today) ? today : date,
+                          // First possible day: today. Past days are grey
                           firstDate: today,
+                          // Last possible day: one year from now
                           lastDate: today.add(const Duration(days: 365)),
                         );
+                        // If the student tapped OK, give the new date back to the form
                         if (picked != null) onDateChanged(picked);
                       },
                 icon: const Icon(Icons.event_rounded),
+                // The button shows the chosen date
                 label: Text(localizations.formatMediumDate(date)),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
+              // Time button
+              // The time button on the form
               child: OutlinedButton.icon(
                 key: const Key('time.start'),
                 onPressed: !enabled
                     ? null
                     : () async {
+                        // On tap: open the clock of Flutter
                         final picked = await showTimePicker(
                           context: context,
+                          // The clock starts with the time that is chosen now
                           initialTime: time,
                         );
+                        // If the student tapped OK, give the new time back to the form
                         if (picked != null) onTimeChanged(picked);
                       },
                 icon: const Icon(Icons.schedule_rounded),
@@ -230,18 +242,24 @@ class SessionTimeFields extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
+        // Duration list
+        // A drop-down list
         DropdownButtonFormField<int>(
           key: const Key('time.duration'),
+          // The value that is chosen now
           initialValue: durationMinutes,
           isExpanded: true,
           decoration: const InputDecoration(
+            // The label above the field
             labelText: 'Duration',
             prefixIcon: Icon(Icons.timelapse_rounded),
           ),
           items: [
+            // Make one line for every allowed duration
             for (final minutes in sessionDurations)
               DropdownMenuItem(
                 value: minutes,
+                // Show it in a readable way, for example “1 h 30 min”
                 child: Text(BookingFormat.duration(minutes)),
               ),
           ],
@@ -284,16 +302,20 @@ Future<bool> confirmBookingAction(
   bool destructive = false,
 }) async {
   final scheme = Theme.of(context).colorScheme;
+  // Confirm window: Back button and Confirm button
+  // Show the window over the screen
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Text(message),
       actions: [
+        // Button Back: close the window with “no”
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Back'),
         ),
+        // Filled button: close the window with “yes”
         FilledButton(
           key: confirmKey,
           style: destructive
@@ -308,6 +330,7 @@ Future<bool> confirmBookingAction(
       ],
     ),
   );
+  // If the student taps outside the window, it means “no”
   return confirmed ?? false;
 }
 

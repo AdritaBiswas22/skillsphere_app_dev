@@ -162,40 +162,51 @@ export function ResolveForm({
   const cleanedPrivate = cleanNote(privateNote);
   const chosen = serverAmounts(dispute, outcome);
 
+  // Review decision button
   function review(event: React.FormEvent<HTMLFormElement>) {
+    // Do not load the page again
     event.preventDefault();
     if (sending.current || !preview) return;
+    // Check: is an outcome chosen? Is the note written?
     const found: FieldErrors = {
       outcome: outcome ? undefined : "Choose an outcome.",
       note: checkNote(cleanedNote, NOTE_MAX, true),
       privateNote: checkNote(cleanedPrivate, PRIVATE_NOTE_MAX, false),
     };
+    // Show the mistakes under the fields
     setErrors(found);
     if (!found.outcome && !found.note && !found.privateNote) {
       setFailure(null);
+      // All good: open the confirm window
       setConfirming(true);
     }
   }
 
   async function confirm() {
     // Never without the server's exact amounts for this decision.
+    // Confirm decision button: what it does
+    // Stop a double click
     if (sending.current || !outcome || !serverAmounts(dispute, outcome)) {
       return;
     }
     sending.current = true;
+    // Switch the button off
     setPending(true);
     setFailure(null);
     try {
+      // Send the decision to the server
       const after = await resolveDispute(dispute.sessionId, {
         outcome,
         note: cleanedNote,
         privateNote: cleanedPrivate === "" ? null : cleanedPrivate,
       });
       setConfirming(false);
+      // Show the saved decision on the page
       onResolved(after);
     } catch (error) {
       const kind = error instanceof DisputeApiError ? error.kind : "unexpected";
       setConfirming(false);
+      // Another admin was faster: load the new state
       if (kind === "already-resolved") onAlreadyResolved();
       else setFailure(kind);
     } finally {
@@ -281,16 +292,21 @@ export function ResolveForm({
                 </span>
               </p>
             )}
+            {/* Outcome buttons */}
+            {/* The three round buttons */}
             <RadioGroup
               aria-labelledby={outcomeLegend}
               aria-describedby={errors.outcome ? outcomeError : undefined}
               aria-invalid={errors.outcome ? true : undefined}
               value={outcome ?? ""}
+              // On click: remember this outcome
               onValueChange={(value) => setOutcome(value as DisputeOutcome)}
             >
+              {/* One line for every possible outcome */}
               {outcomes.map((value) => {
                 const text = OUTCOME_TEXT[value];
                 const itemId = `${ids}-outcome-${value}`;
+                // The exact credits from the server
                 const amounts = serverAmounts(dispute, value);
                 return (
                   <div
@@ -491,11 +507,15 @@ export function ResolveForm({
               </div>
             </dl>
             <AlertDialogFooter>
+              {/* Go back button and Confirm decision button */}
+              {/* Go back changes nothing */}
               <AlertDialogCancel disabled={pending}>Go back</AlertDialogCancel>
               <Button
+                // On click: run confirm()
                 onClick={() => void confirm()}
                 disabled={pending || !chosen}
               >
+                {/* The text changes while it is saving */}
                 {pending ? "Saving decision…" : "Confirm decision"}
               </Button>
             </AlertDialogFooter>

@@ -18,10 +18,14 @@ class ReviewsRepository {
     required int rating,
     required String comment,
   }) => guardApi(
+    // Publish review button: call the server
+    // Send a POST message to the server
     () => _dio.post<void>(
       ApiPaths.sessionAction(sessionId, 'review'),
       data: {
+        // The stars
         'rating': rating,
+        // The comment, only if there is one
         if (comment.trim().isNotEmpty) 'comment': comment.trim(),
       },
     ),

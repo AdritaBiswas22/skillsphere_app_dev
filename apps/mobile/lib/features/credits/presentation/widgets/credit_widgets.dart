@@ -42,7 +42,9 @@ class CreditsGate extends ConsumerWidget {
 class CreditSummary extends StatelessWidget {
   const CreditSummary({super.key});
 
+  // Credits card and Credit history button
   @override
+  // Show the card only when credits are available
   Widget build(BuildContext context) => CreditsGate(
     builder: (context, credits) => Card(
       key: const Key('credits.summary'),
@@ -57,6 +59,7 @@ class CreditSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
+                  // The first number: I can spend these
                   child: _Amount(
                     credits.available,
                     'Available credits',
@@ -65,6 +68,7 @@ class CreditSummary extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
+                  // The second number: reserved for booked sessions
                   child: _Amount(
                     credits.held,
                     'Held credits',
@@ -74,8 +78,10 @@ class CreditSummary extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
+            // The button below the numbers
             TextButton.icon(
               key: const Key('credits.history'),
+              // On tap: open the history
               onPressed: () => context.push(Routes.creditHistory),
               icon: const Icon(Icons.history_rounded),
               label: const Text('Credit history'),

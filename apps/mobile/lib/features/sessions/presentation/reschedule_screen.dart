@@ -88,9 +88,13 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
 
   Future<void> _submit() async {
     final now = ref.read(clockProvider)();
+    // Send proposal button: check the new time
+    // Put date and time together
     final start = combineDateTime(_date, _time);
     final end = start.add(Duration(minutes: _duration));
+    // Is the time allowed?
     var problem = validateSessionStart(start, now);
+    // Is it really a different time?
     if (problem == null &&
         start.isAtSameMomentAs(widget.session.startsAt) &&
         _duration == widget.session.durationMinutes) {
@@ -100,17 +104,22 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
       _timeError = problem;
       _error = null;
     });
+    // Something is wrong: stop and show it
     if (problem != null) return;
 
+    // Send proposal button: open the confirm window
+    // The same confirm window again
     final ok = await confirmBookingAction(
       context,
       title: 'Propose this time?',
       message:
+          // Say clearly: the old time stays until the other one accepts
           '${widget.session.other.displayName} will be asked to accept '
           '${BookingFormat.range(context, start, end)}. Until they do, the session stays at its current time.',
       confirmLabel: 'Send proposal',
       confirmKey: const Key('reschedule.confirm'),
     );
+    // Back: stop here
     if (!ok || !mounted) return;
 
     setState(() => _sending = true);
@@ -120,6 +129,8 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
       fallback: widget.session.timezone,
     );
     try {
+      // Send proposal button: send it
+      // Send the new time to the server
       await ref
           .read(bookingActionsProvider)
           .proposeReschedule(
@@ -131,6 +142,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
             ),
           );
       if (!mounted) return;
+      // Show the small message
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -138,6 +150,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
           ),
         ),
       );
+      // Go back to the session page
       popOrGo(context, Routes.session(widget.session.id));
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -179,6 +192,8 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
                 now: ref.read(clockProvider)(),
                 enabled: !_sending,
                 errorText: _timeError,
+                // Propose a new time: date, time and duration
+                // The same date and time fields as in the request form
                 onDateChanged: (d) => setState(() {
                   _date = d;
                   _timeError = null;
@@ -187,6 +202,7 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
                   _time = t;
                   _timeError = null;
                 }),
+                // A longer lesson changes the price below
                 onDurationChanged: (m) => setState(() => _duration = m),
               ),
               if (s.creditCost > 0)
@@ -216,10 +232,12 @@ class _RescheduleFormState extends ConsumerState<_RescheduleForm> {
                 ),
               ],
               const SizedBox(height: AppSpacing.lg),
+              // Send proposal button
               PrimaryButton(
                 key: const Key('reschedule.submit'),
                 label: 'Send proposal',
                 loading: _sending,
+                // On tap: run _submit()
                 onPressed: _submit,
               ),
             ],

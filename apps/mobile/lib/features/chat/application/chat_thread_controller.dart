@@ -238,32 +238,42 @@ class ChatThreadController extends Notifier<ChatThreadState> {
     }
   }
 
+  // Send message button: show "Sending…" at once
   /// Sends a new message: shown at once as pending, then confirmed by the
   /// server (socket when connected, otherwise HTTP).
   Future<void> send(String body) async {
+    // Clean the text
     final text = body.trim();
+    // Empty, or chat not allowed: stop
     if (text.isEmpty || !state.canSend || state.loading) return;
+    // Make a message with its own id
     final pending = PendingMessage(
       clientMessageId: ref.read(clientMessageIdProvider)(),
       body: text,
       createdAt: ref.read(clockProvider)(),
     );
+    // Put it on the screen at once as “Sending…”
     state = state.copyWith(pending: [...state.pending, pending]);
+    // Now send it
     await _deliver(pending);
   }
 
+  // Retry button: what it does
   /// Sends a failed message again with the SAME clientMessageId.
   Future<void> retry(String clientMessageId) async {
     final index = state.pending.indexWhere(
       (p) => p.clientMessageId == clientMessageId,
     );
     if (index == -1) return;
+    // Find the failed message
     final pending = state.pending[index];
     if (pending.status != PendingStatus.failed || !pending.retryable) return;
+    // Show “Sending…” again
     _updatePending(
       clientMessageId,
       (p) => p.copyWith(status: PendingStatus.sending, clearError: true),
     );
+    // Send it again with the same id, so it is saved only once
     await _deliver(pending);
   }
 
@@ -468,12 +478,16 @@ class ChatThreadController extends Notifier<ChatThreadState> {
     try {
       result = await _sendSocketFirst(pending);
     } on ApiException catch (error) {
+      // Send message button: the message was not sent
+      // Sending did not work
       if (!ref.mounted) return;
       _updatePending(
         pending.clientMessageId,
         (p) => p.copyWith(
+          // Mark the message as “not sent”. It stays on the screen
           status: PendingStatus.failed,
           error: error,
+          // Is a retry useful for this error?
           retryable: _isRetryable(error),
         ),
       );
@@ -482,8 +496,11 @@ class ChatThreadController extends Notifier<ChatThreadState> {
       }
       return;
     }
+    // Send message button: the message is saved
     if (!ref.mounted) return;
+    // The answer of the server: the saved message
     final message = result.message;
+    // Replace “Sending…” with the real message
     _receive(message);
     // Tell the conversation list (the server does not echo our own send to
     // this socket). My unread count is 0: my watermark moved to my message.
@@ -498,9 +515,12 @@ class ChatThreadController extends Notifier<ChatThreadState> {
     );
   }
 
+  // Send message button: send with Socket.IO, or with HTTP
   Future<SendMessageResult> _sendSocketFirst(PendingMessage pending) async {
+    // Is the live connection open?
     if (_connection.isConnected) {
       try {
+        // Yes: send it through Socket.IO, the fast way
         return await _connection.sendMessage(
           conversationId: conversationId,
           body: pending.body,
@@ -508,9 +528,11 @@ class ChatThreadController extends Notifier<ChatThreadState> {
         );
       } on ApiException catch (error) {
         // Disconnected in the meantime: HTTP instead (same clientMessageId).
+        // The connection was lost in this moment: use the second way
         if (error.code != ChatSocketErrorCode.notConnected) rethrow;
       }
     }
+    // No: send it with normal HTTP
     return _repository.sendMessage(
       conversationId,
       body: pending.body,

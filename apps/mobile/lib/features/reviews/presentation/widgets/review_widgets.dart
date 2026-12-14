@@ -22,6 +22,8 @@ class ReviewsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(launchedProvider)) return const SizedBox.shrink();
+    // Reviews on the profile
+    // Load the reviews of this student
     final state = ref.watch(receivedReviewsProvider(userId));
     final controller = ref.read(receivedReviewsProvider(userId).notifier);
     final average = (state.lastPage as ReviewPage?)?.averageRating;
@@ -41,26 +43,31 @@ class ReviewsSection extends ConsumerWidget {
               child: const Text('Try again'),
             ),
           )
+        // No reviews: show a short text
         else if (average == null)
           const Text('No reviews yet.')
         else ...[
           Row(
             children: [
               Text(
+                // The average with one digit, for example 5.0
                 average.toStringAsFixed(1),
                 key: const Key('reviews.average'),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(width: AppSpacing.sm),
+              // The stars
               Stars(average.round()),
               const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(
+                  // How many reviews
                   '${state.total} ${state.total == 1 ? 'review' : 'reviews'}',
                 ),
               ),
             ],
           ),
+          // One line for every review
           for (final review in state.items) _ReviewTile(review),
           if (state.hasMore)
             PagedListFooter(

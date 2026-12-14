@@ -124,10 +124,14 @@ class ConversationTile extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final me = ref.watch(currentUserIdProvider);
     final now = ref.watch(clockProvider)();
+    // Conversation in the list
+    // The last message of this conversation
     final last = conversation.lastMessage;
+    // Are there unread messages? Then the text is bold
     final unread = conversation.unreadCount > 0;
     final name = conversation.participant.displayName;
 
+    // The preview text. My own message starts with “You:”
     final preview = last == null
         ? 'No messages yet'
         : last.senderId == me
@@ -137,6 +141,7 @@ class ConversationTile extends ConsumerWidget {
 
     return InkWell(
       key: Key('conversation.${conversation.id}'),
+      // On tap: open this chat
       onTap: () => context.push(Routes.chat(conversation.id)),
       child: Padding(
         padding: const EdgeInsets.symmetric(

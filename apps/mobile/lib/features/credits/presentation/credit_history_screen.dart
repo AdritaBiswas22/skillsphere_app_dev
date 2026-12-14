@@ -98,14 +98,21 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = transaction;
     final scheme = Theme.of(context).colorScheme;
+    // Credit history: plus or minus
     // Paying the teacher takes credits that were already held, so the
     // available credits don't change a second time.
+    // Paid from the held credits?
     final fromHeld = t.availableChange == 0;
+    // Then show the change of the held number
     final change = fromHeld ? t.heldChange : t.availableChange;
+    // Plus or minus in front of the number
     final amount = '${change > 0 ? '+' : '−'}${formatAmount(change.abs())}';
+    // Credit history: one line
     return ListTile(
       key: Key('credit.${t.id}'),
+      // The icon for this kind of change
       leading: Icon(_icon(t.type), color: scheme.onSurfaceVariant),
+      // The name of this change
       title: Text(t.type.label),
       subtitle: Text(
         [
@@ -115,14 +122,18 @@ class _TransactionTile extends StatelessWidget {
         ].join(' · '),
       ),
       trailing: Text(
+        // The number on the right
         fromHeld ? '$amount held' : amount,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          // Plus is coloured
           color: change > 0 ? scheme.primary : scheme.onSurface,
           fontWeight: FontWeight.w600,
         ),
       ),
+      // Starting credits have no session, so no tap
       onTap: t.sessionId == null
           ? null
+          // On tap: open the session of this change
           : () => context.push(Routes.session(t.sessionId!)),
     );
   }

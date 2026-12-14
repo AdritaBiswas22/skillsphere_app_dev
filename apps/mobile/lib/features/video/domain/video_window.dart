@@ -14,9 +14,13 @@ DateTime videoOpensAt(LearningSession session) =>
 DateTime videoClosesAt(LearningSession session) =>
     session.endsAt.add(videoClassMargin);
 
+// Join video class button: the time rule
 bool isVideoClassOpen(LearningSession session, DateTime now) =>
+    // The session must be booked, not cancelled
     session.status == SessionStatus.scheduled &&
+    // From 15 minutes before the start
     !now.isBefore(videoOpensAt(session)) &&
+    // Until 15 minutes after the end
     now.isBefore(videoClosesAt(session));
 
 /// When the button has to appear or disappear next, or null if never again.

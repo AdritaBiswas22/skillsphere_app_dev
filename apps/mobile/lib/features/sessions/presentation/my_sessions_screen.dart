@@ -20,6 +20,8 @@ class MySessionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Upcoming tab, Completed tab and Cancelled tab
+    // A screen with tabs
     return DefaultTabController(
       length: SessionView.values.length,
       initialIndex: initialView.index,
@@ -36,6 +38,7 @@ class MySessionsScreen extends StatelessWidget {
           ],
           bottom: TabBar(
             tabs: [
+              // Make one tab for every view
               for (final view in SessionView.values)
                 Tab(
                   key: Key('sessions.tab.${view.apiValue}'),
@@ -47,6 +50,7 @@ class MySessionsScreen extends StatelessWidget {
         body: SafeArea(
           child: TabBarView(
             children: [
+              // Show one list for every tab
               for (final view in SessionView.values) _SessionList(view: view),
             ],
           ),
@@ -63,9 +67,13 @@ class _SessionList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Session card
+    // Watch the list of this tab
     final state = ref.watch(sessionListProvider(view));
     final controller = ref.read(sessionListProvider(view).notifier);
+    // Still loading: show the circle
     if (state.loading) return const LoadingView();
+    // Error: show a text and “Try again”
     if (state.error != null && state.items.isEmpty) {
       return ErrorRetryView(
         title: "Couldn't load sessions",
@@ -140,6 +148,7 @@ class SessionTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        // Tap on a card: open the session
         onTap: () => context.push(Routes.session(session.id)),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),

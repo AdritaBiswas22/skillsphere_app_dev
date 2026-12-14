@@ -161,14 +161,21 @@ class _Details extends ConsumerWidget {
               if (request.canCancel && !request.isExpired)
                 NotEnoughCreditsWarning(amount: request.creditCost),
               const SizedBox(height: AppSpacing.lg),
+              // Accept and book button
+              // Only the teacher can see this, and only while the request is open
               if (request.canAccept)
+                // The filled button
                 FilledButton.icon(
                   key: const Key('requestDetail.accept'),
+                  // On tap: run accept()
                   onPressed: () =>
                       RequestActionFlows.accept(context, ref, request),
+                  // Icon and text
                   icon: const Icon(Icons.check_rounded),
                   label: const Text('Accept and book'),
                 ),
+              // Decline button on the request page
+              // The second button: Decline
               if (request.canReject) ...[
                 const SizedBox(height: AppSpacing.sm),
                 OutlinedButton.icon(
@@ -179,9 +186,12 @@ class _Details extends ConsumerWidget {
                   label: const Text('Decline'),
                 ),
               ],
+              // Cancel request button
+              // Only if cancelling is allowed
               if (request.canCancel)
                 OutlinedButton.icon(
                   key: const Key('requestDetail.cancel'),
+                  // On tap: run cancel()
                   onPressed: () =>
                       RequestActionFlows.cancel(context, ref, request),
                   icon: const Icon(Icons.cancel_outlined),

@@ -69,6 +69,8 @@ class _MessagesAction extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Messages button
+    // Watch only the number of unread messages
     final unread = ref.watch(
       unreadSummaryProvider.select((value) => value.value?.messages ?? 0),
     );
@@ -76,12 +78,15 @@ class _MessagesAction extends ConsumerWidget {
       key: const Key('home.messages'),
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Messages',
+      // Unread messages? Show the number. Else show a short text
       subtitle: unread > 0
           ? '$unread unread'
           : 'Chat with the students you learn with',
+      // The round number on the right
       badge: unread > 0
           ? UnreadBadge(key: const Key('home.messages.unread'), count: unread)
           : null,
+      // On tap: open the list of conversations
       onTap: () => context.push(Routes.chats),
     );
   }
@@ -182,11 +187,14 @@ class HomeScreen extends ConsumerWidget {
                       onTap: () => context.push(Routes.discover),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    // My profile button
+                    // One line of the Home menu
                     _HomeAction(
                       key: const Key('home.myProfile'),
                       icon: Icons.person_outline_rounded,
                       title: 'My profile',
                       subtitle: 'Your details and how others see you',
+                      // On tap: open My profile
                       onTap: () => context.push(Routes.myProfile),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -198,11 +206,13 @@ class HomeScreen extends ConsumerWidget {
                       onTap: () => context.push(Routes.mySkills),
                     ),
                     const SizedBox(height: AppSpacing.sm),
+                    // My sessions button
                     _HomeAction(
                       key: const Key('home.mySessions'),
                       icon: Icons.event_note_outlined,
                       title: 'My sessions',
                       subtitle: 'Upcoming, completed and cancelled',
+                      // On tap: open My sessions
                       onTap: () => context.push(Routes.mySessions),
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -233,11 +243,16 @@ class _BookingSummary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final next = ref.watch(nextSessionProvider);
+    // Learning requests card on Home
+    // Watch the number of open requests
     final pending = ref.watch(pendingReceivedCountProvider);
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
 
+    // Next session card on Home
+    // Three cases: data, error, loading
     final sessionCard = next.when(
+      // No session? Show “No upcoming sessions”
       data: (session) => session == null
           ? const _SummaryCard(
               key: Key('home.nextSession'),
@@ -245,11 +260,13 @@ class _BookingSummary extends ConsumerWidget {
               title: 'No upcoming sessions',
               subtitle: 'Find someone to learn from in Discover.',
             )
+          // Else show the next session
           : _SummaryCard(
               key: const Key('home.nextSession'),
               icon: Icons.event_rounded,
               title: session.needsCompletion
                   ? 'Ended: ${session.skill.name} with ${session.other.displayName}'
+                  // The title: skill and partner
                   : 'Next: ${session.skill.name} with ${session.other.displayName}',
               subtitle: session.needsCompletion
                   ? session.waitingLabel ?? 'Mark it as completed'
@@ -258,6 +275,7 @@ class _BookingSummary extends ConsumerWidget {
                       session.startsAt,
                       session.endsAt,
                     ),
+              // On tap: open this session
               onTap: () => context.push(Routes.session(session.id)),
             ),
       error: (_, _) => const _SummaryCard(
@@ -279,14 +297,18 @@ class _BookingSummary extends ConsumerWidget {
       children: [
         sessionCard,
         const SizedBox(height: AppSpacing.sm),
+        // The card on Home
         _SummaryCard(
           key: const Key('home.pendingRequests'),
           icon: Icons.mark_email_unread_outlined,
+          // 0 requests: show the first text. Else show the number
           title: count == 0
               ? 'No new learning requests'
               : '$count new learning ${count == 1 ? 'request' : 'requests'}',
           subtitle: count == 0 ? null : 'Tap to accept or decline',
+          // Make the card coloured if there is something new
           highlight: count > 0,
+          // On tap: open the list of requests
           onTap: () => context.push(Routes.learningRequests),
         ),
         if (pending.hasError)

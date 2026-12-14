@@ -10,6 +10,8 @@ import type { AdminUser } from "@/lib/auth/auth-client";
 import { getAuthClient, useAuthState } from "@/lib/auth/browser-auth";
 import { cn } from "@/lib/utils";
 
+// Overview button and Disputes button
+// The menu has two entries
 export const NAV_ITEMS = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/disputes", label: "Disputes", icon: Scale },
@@ -72,6 +74,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             menuOpen ? "flex" : "hidden",
           )}
         >
+          {/* Make one link for each entry */}
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const current = pathname === href;
             // A dispute's own page belongs to the Disputes section.
@@ -80,6 +83,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             return (
               <Link
                 key={href}
+                // On click: open this page
                 href={href}
                 aria-current={current ? "page" : active ? "true" : undefined}
                 onClick={() => setMenuOpen(false)}

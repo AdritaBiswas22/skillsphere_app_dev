@@ -75,12 +75,16 @@ class NotificationsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Notifications'),
         actions: [
+          // Mark all as read button
+          // The icon with two ticks at the top
           IconButton(
             key: const Key('notifications.markAllRead'),
             tooltip: 'Mark all as read',
             icon: const Icon(Icons.done_all_rounded),
+            // Works only if something is unread
             onPressed: unread > 0
                 ? () => _run(context, controller.markAllRead)
+                // Nothing unread: the icon is grey
                 : null,
           ),
         ],
@@ -160,10 +164,13 @@ class _NotificationTile extends ConsumerWidget {
       ref.watch(clockProvider)(),
     );
 
+    // Notification in the list
     return ListTile(
       key: Key('notification.${n.id}'),
+      // Unread entries have a coloured background
       tileColor: unread ? scheme.primaryContainer.withAlpha(90) : null,
       leading: Badge(
+        // Unread entries also have a small dot
         isLabelVisible: unread,
         smallSize: 10,
         backgroundColor: scheme.primary,
@@ -174,6 +181,7 @@ class _NotificationTile extends ConsumerWidget {
         ),
       ),
       title: Text(
+        // The title, and below the text and the time
         n.title,
         style: text.titleMedium?.copyWith(
           fontWeight: unread ? FontWeight.w700 : FontWeight.w400,
@@ -184,29 +192,36 @@ class _NotificationTile extends ConsumerWidget {
         maxLines: 4,
         overflow: TextOverflow.ellipsis,
       ),
+      // Delete notification button
+      // The menu with three dots
       trailing: PopupMenuButton<Future<void> Function()>(
         key: Key('notification.${n.id}.menu'),
         tooltip: 'More options',
         onSelected: (action) => _run(context, action),
         itemBuilder: (context) => [
+          // Unread entries also have “Mark as read”
           if (unread)
             PopupMenuItem(
               value: () => controller.markRead(n),
               child: const Text('Mark as read'),
             ),
           PopupMenuItem(
+            // Delete this entry
             value: () => controller.delete(n),
             child: const Text('Delete'),
           ),
         ],
       ),
       onTap: () {
+        // On tap: mark it as read
         unawaited(_run(context, () => controller.markRead(n)));
+        // Find the right screen for this notification
         final route = notificationRoute(
           n.type,
           n.entityId,
           admin: ref.read(currentUserIsAdminProvider),
         );
+        // Open this screen
         if (route != null) unawaited(context.push(route));
       },
     );

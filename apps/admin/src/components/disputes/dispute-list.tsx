@@ -60,10 +60,14 @@ export function DisputeList({
   const key = `${state}:${page}:${reloads}`;
   const loading = loaded?.key !== key;
 
+  // Disputes list
+  // Runs when the page opens, and after each click on a tab
   useEffect(() => {
     const controller = new AbortController();
+    // Load the list from the server
     void fetchDisputes(state, page, PAGE_SIZE, controller.signal).then(
       (data) => {
+        // Show the list
         if (!controller.signal.aborted) setLoaded({ key, state, page, data });
       },
       (error: unknown) => {
@@ -72,11 +76,13 @@ export function DisputeList({
           key,
           state,
           page,
+          // Or remember the error
           error: error instanceof DisputeApiError ? error.kind : "unexpected",
         });
       },
     );
     return () => controller.abort();
+    // Run again if the tab or the page number changes
   }, [key, state, page]);
 
   // While the same view refreshes, keep showing what was there.
@@ -108,8 +114,10 @@ export function DisputeList({
             stay held until an administrator decides.
           </p>
         </div>
+        {/* Refresh button, Open tab, Resolved tab and dispute link */}
         <Button
           variant="outline"
+          // Refresh: load again
           onClick={() => setReloads((count) => count + 1)}
           disabled={loading}
         >
@@ -121,6 +129,7 @@ export function DisputeList({
         </Button>
       </div>
 
+      {/* On click on a tab: change the list */}
       <Tabs value={state} onValueChange={changeState}>
         <TabsList aria-label="Which disputes">
           <TabsTrigger value="open">Open</TabsTrigger>
@@ -297,6 +306,7 @@ function DisputeRow({ item }: { item: DisputeListItem }) {
         <CardContent className="grid gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_minmax(0,1.2fr)] md:items-start">
           <div className="grid min-w-0 gap-1">
             <Link
+              // A click on the name opens the detail page
               href={`/disputes/${item.sessionId}`}
               className="truncate font-medium underline-offset-4 hover:underline focus-visible:underline"
             >

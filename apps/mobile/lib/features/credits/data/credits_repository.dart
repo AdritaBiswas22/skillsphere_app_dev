@@ -29,11 +29,14 @@ class CreditsRepository {
     }
   }
 
+  // Credit history: call the server
   /// Newest first.
   Future<PageResult<CreditTransaction>> history({int page = 1}) =>
       guardApi(() async {
+        // Load one page with 20 lines
         final response = await _dio.get<Map<String, dynamic>>(
           ApiPaths.creditTransactions,
+          // More pages come when I scroll down
           queryParameters: {'page': page, 'pageSize': 20},
         );
         final json = response.data ?? const <String, dynamic>{};

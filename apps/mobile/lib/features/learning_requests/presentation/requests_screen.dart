@@ -21,6 +21,8 @@ class RequestsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Received tab and Sent tab
+    // A screen with two tabs
     return DefaultTabController(
       length: 2,
       initialIndex: initialBox.index,
@@ -29,6 +31,7 @@ class RequestsScreen extends StatelessWidget {
           title: const Text('Learning requests'),
           bottom: TabBar(
             tabs: [
+              // Make the two tabs: Received and Sent
               for (final box in RequestBox.values)
                 Tab(key: Key('requests.tab.${box.name}'), text: box.label),
             ],
@@ -37,6 +40,7 @@ class RequestsScreen extends StatelessWidget {
         body: const SafeArea(
           child: TabBarView(
             children: [
+              // What each tab shows
               _RequestBoxView(box: RequestBox.received),
               _RequestBoxView(box: RequestBox.sent),
             ],
@@ -174,6 +178,8 @@ class RequestTile extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final other = request.other;
+    // Request card
+    // One card for one request
     return Card(
       key: Key('request.${request.id}'),
       elevation: 0,
@@ -181,6 +187,7 @@ class RequestTile extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        // On tap: open the request page
         onTap: () => context.push(Routes.learningRequest(request.id)),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -198,6 +205,7 @@ class RequestTile extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
+                  // The small status: Pending, Accepted …
                   requestStatusChip(request),
                 ],
               ),
@@ -225,6 +233,8 @@ class RequestTile extends ConsumerWidget {
                 Wrap(
                   spacing: AppSpacing.sm,
                   children: [
+                    // Accept button and Decline button on the request card
+                    // Decline, only if it is allowed
                     if (request.canReject)
                       OutlinedButton(
                         key: Key('request.reject.${request.id}'),
@@ -232,9 +242,11 @@ class RequestTile extends ConsumerWidget {
                           minimumSize: const Size(0, 40),
                         ),
                         onPressed: () =>
+                            // On tap: run reject()
                             RequestActionFlows.reject(context, ref, request),
                         child: const Text('Decline'),
                       ),
+                    // Accept, only if it is allowed
                     if (request.canAccept)
                       FilledButton(
                         key: Key('request.accept.${request.id}'),
@@ -242,9 +254,11 @@ class RequestTile extends ConsumerWidget {
                           minimumSize: const Size(0, 40),
                         ),
                         onPressed: () =>
+                            // On tap: run accept(). See feature 10
                             RequestActionFlows.accept(context, ref, request),
                         child: const Text('Accept'),
                       ),
+                    // Quick button, only if it is allowed
                     if (request.canCancel)
                       OutlinedButton(
                         key: Key('request.cancel.${request.id}'),

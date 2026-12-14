@@ -73,10 +73,13 @@ export function DisputeDetailView({ sessionId }: { sessionId: string }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const loading = loaded?.key !== reloads;
 
+  // Dispute page: load one dispute
   useEffect(() => {
     const controller = new AbortController();
+    // Load this dispute from the server
     void fetchDispute(sessionId, controller.signal).then(
       (data) => {
+        // Show it
         if (!controller.signal.aborted) setLoaded({ key: reloads, data });
       },
       (error: unknown) => {
@@ -92,6 +95,7 @@ export function DisputeDetailView({ sessionId }: { sessionId: string }) {
       },
     );
     return () => controller.abort();
+    // “Reload” runs it again
   }, [sessionId, reloads]);
 
   function reload() {
@@ -178,15 +182,22 @@ export function DisputeDetailView({ sessionId }: { sessionId: string }) {
         </Alert>
       )}
 
+      {/* Dispute page: the cards */}
+      {/* The title with the status */}
       <DisputeSummary dispute={dispute} />
 
       <div className="grid gap-4 lg:grid-cols-2">
+        {/* The card with the session */}
         <SessionCard dispute={dispute} />
+        {/* The card with the report and the reason */}
         <ReportCard dispute={dispute} />
       </div>
 
+      {/* The card with both students */}
       <ParticipantsCard dispute={dispute} />
 
+      {/* Saved decision */}
+      {/* Already decided? Show the decision. Else show the form */}
       {dispute.resolution ? (
         <DecisionCard dispute={dispute} />
       ) : (
@@ -195,7 +206,9 @@ export function DisputeDetailView({ sessionId }: { sessionId: string }) {
           dispute={dispute}
           onReload={reload}
           onResolved={(after) => {
+            // Use the answer of the server
             setLoaded({ key: reloads, data: after });
+            // Show the message “Decision saved”
             setNotice({
               tone: "saved",
               text: "The server recorded the decision and moved the credits shown below. Both students will be notified.",

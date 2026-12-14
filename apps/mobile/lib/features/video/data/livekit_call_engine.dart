@@ -45,8 +45,11 @@ class LiveKitCallEngine implements VideoCallEngine {
     _update();
   }
 
+  // Microphone button: the LiveKit function
   @override
+  // The only place that talks to LiveKit
   Future<MediaProblem?> setMicrophone(bool on) =>
+      // A ready function of LiveKit
       _media((me) => me.setMicrophoneEnabled(on));
 
   @override

@@ -27,9 +27,12 @@ class BookingsRepository {
     String? location,
     String? message,
   }) => guardApi(() async {
+    // Send request button: call the server
+    // Send a POST message to the address /learning-requests
     final response = await _dio.post<Map<String, dynamic>>(
       ApiPaths.learningRequests,
       data: {
+        // The data in the message
         'recipientId': recipientId,
         'skillId': skillId,
         ...time.toJson(),
@@ -39,6 +42,7 @@ class BookingsRepository {
           'message': message.trim(),
       },
     );
+    // Turn the answer into a LearningRequest object
     return LearningRequest.fromJson(response.data ?? const {});
   });
 

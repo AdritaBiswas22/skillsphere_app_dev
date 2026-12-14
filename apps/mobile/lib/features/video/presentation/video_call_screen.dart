@@ -144,17 +144,21 @@ String endedText(CallEnd? end) => switch (end) {
   null => 'Connection failed. Check your internet connection and try again.',
 };
 
+// Leave button: back to the session page
 /// Goes back to the session screen after the call is over.
 Future<void> _backToSession(
   BuildContext context,
   WidgetRef ref,
   String sessionId,
 ) async {
+  // End the call: camera and microphone off
   await ref.read(videoCallProvider.notifier).leave();
   if (!context.mounted) return;
+  // Is there a page before? Go back to it
   if (context.canPop()) {
     context.pop();
   } else {
+    // Else open the session page
     context.go(Routes.session(sessionId));
   }
 }
@@ -223,7 +227,10 @@ class _InCall extends ConsumerWidget {
     final controller = ref.read(videoCallProvider.notifier);
     final snapshot = call.snapshot;
     final name = call.otherName;
+    // The two video pictures
+    // The big picture: the other student
     final otherVideo = snapshot.otherCameraOn ? controller.otherVideo() : null;
+    // The small picture: me. Camera off means no picture
     final myVideo = snapshot.cameraOn ? controller.myVideo() : null;
     final blocked = call.micProblem != null || call.cameraProblem != null;
 
@@ -494,12 +501,18 @@ class _Controls extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
+        // Microphone button
+        // “round” is a helper that makes a round button
         round(
           key: const Key('call.mic'),
+          // The icon shows on or off
           icon: snapshot.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
           label: snapshot.micOn ? 'Mute microphone' : 'Unmute microphone',
+          // Works only when the call is connected
           onPressed: connected ? onMic : null,
         ),
+        // Camera button, Switch camera button, Speaker button and Leave button
+        // 2: camera on or off
         round(
           key: const Key('call.camera'),
           icon: snapshot.cameraOn
@@ -508,18 +521,21 @@ class _Controls extends StatelessWidget {
           label: snapshot.cameraOn ? 'Turn camera off' : 'Turn camera on',
           onPressed: connected ? onCamera : null,
         ),
+        // 3: front or back camera, only if the camera is on
         round(
           key: const Key('call.switchCamera'),
           icon: Icons.cameraswitch_rounded,
           label: 'Switch camera',
           onPressed: connected && snapshot.cameraOn ? onSwitch : null,
         ),
+        // 4: loudspeaker or earpiece
         round(
           key: const Key('call.speaker'),
           icon: soundIcon(audio, speakerOn: snapshot.speakerOn),
           label: soundAction(audio, speakerOn: snapshot.speakerOn),
           onPressed: connected ? onSpeaker : null,
         ),
+        // 5: leave. This button is red
         round(
           key: const Key('call.leave'),
           icon: Icons.call_end_rounded,

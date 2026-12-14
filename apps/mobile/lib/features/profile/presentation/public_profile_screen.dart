@@ -92,12 +92,18 @@ class _PublicProfileBody extends StatelessWidget {
                 style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
+              // Request to learn button
+              // Show the button only on other profiles, and only if this student teaches something
               if (!isMe && profile.skills.teaching.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
+                // A filled button with an icon
                 FilledButton.icon(
+                  // The name of the button in the code
                   key: const Key('publicProfile.requestToLearn'),
+                  // On tap: open the next screen and tell it which student this is
                   onPressed: () =>
                       context.push(Routes.requestToLearn(profile.userId)),
+                  // The school icon and the text on the button
                   icon: const Icon(Icons.school_outlined),
                   label: const Text('Request to learn'),
                 ),

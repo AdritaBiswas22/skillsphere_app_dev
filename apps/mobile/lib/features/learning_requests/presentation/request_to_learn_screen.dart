@@ -43,6 +43,8 @@ class RequestToLearnScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Request form: load the teacher profile
+    // Load the profile of the teacher
     final profile = ref.watch(publicProfileProvider(userId));
     return Scaffold(
       appBar: AppBar(title: const Text('Request to learn')),
@@ -54,6 +56,7 @@ class RequestToLearnScreen extends ConsumerWidget {
               ? const _Message(
                   'This student isn’t teaching any skills right now.',
                 )
+              // When it is loaded, show the form
               : _RequestForm(profile: value, initialSkillId: initialSkillId),
           error: (error, _) => ErrorRetryView(
             message: friendlyErrorText(error),
@@ -128,29 +131,41 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
     super.dispose();
   }
 
+  // Send request button: check the form
   Future<void> _send() async {
+    // Close the keyboard
     FocusScope.of(context).unfocus();
     final now = ref.read(clockProvider)();
+    // Put the date and the time together
     final start = combineDateTime(_date, _time);
     setState(() {
       _error = null;
+      // No skill chosen? Show an error under the chips
       _skillError = _skillId == null
           ? 'Choose the skill you want to learn.'
           : null;
+      // Is the time in the past? Show an error under the time
       _timeError = validateSessionStart(start, now);
     });
+    // If something is wrong, stop here. Nothing is sent
     if (_skillError != null || _timeError != null) return;
+    // Also stop if a text is too long
     if (_message.text.trim().length > 500 ||
         _location.text.trim().length > 200) {
       return;
     }
 
+    // Send request button: open the confirm window
+    // Find the chosen skill
     final skill = widget.profile.skills.teaching
         .firstWhere((l) => l.skill.id == _skillId)
         .skill;
+    // Calculate the end time
     final end = start.add(Duration(minutes: _duration));
+    // Open the confirm window and wait for the answer
     final confirmed = await confirmBookingAction(
       context,
+      // The title and the text in the window
       title: 'Send request?',
       message:
           'Ask ${widget.profile.displayName} to teach you ${skill.name} on '
@@ -159,33 +174,44 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
       confirmLabel: 'Send request',
       confirmKey: const Key('request.confirm'),
     );
+    // If the student tapped Back, stop here
     if (!confirmed || !mounted) return;
 
+    // Send request button: send it and open the request page
+    // Show the loading circle
     setState(() => _sending = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
+    // Take the time zone from my profile
     final timezone = await plannerTimezone(ref);
     try {
+      // Send the request and wait for the answer
       final request = await ref
           .read(bookingActionsProvider)
           .sendRequest(
+            // The teacher and the skill
             recipientId: widget.profile.userId,
             skillId: skill.id,
+            // Start, duration and time zone
             time: SessionTimeChoice(
               start: start,
               durationMinutes: _duration,
               timezone: timezone,
             ),
+            // Place and message are optional
             location: _location.text,
             message: _message.text,
           );
+      // It worked: show the small message at the bottom
       messenger.showSnackBar(
         SnackBar(
           content: Text('Request sent to ${widget.profile.displayName}'),
         ),
       );
+      // Open the request page. The form is replaced, so Back does not open it again
       router.pushReplacement(Routes.learningRequest(request.id));
     } on ApiException catch (error) {
+      // It did not work: stay on the form and show the error
       if (!mounted) return;
       setState(() {
         _sending = false;
@@ -217,15 +243,21 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
+                  // Skill buttons
+                  // Make one chip for every skill that this student teaches
                   for (final listing in teaching)
                     ChoiceChip(
                       key: Key('request.skill.${listing.skill.id}'),
+                      // The text on the chip: skill and level
                       label: Text(
                         '${listing.skill.name} · ${listing.level.label}',
                       ),
+                      // Is this chip the chosen one?
                       selected: _skillId == listing.skill.id,
+                      // While sending, the chip is off
                       onSelected: _sending
                           ? null
+                          // On tap: remember this skill and remove the old error text
                           : (_) => setState(() {
                               _skillId = listing.skill.id;
                               _skillError = null;
@@ -251,14 +283,18 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
                 now: ref.read(clockProvider)(),
                 enabled: !_sending,
                 errorText: _timeError,
+                // Date button, Time button and Duration list: save the choice
+                // New date: save it and draw the form again
                 onDateChanged: (d) => setState(() {
                   _date = d;
                   _timeError = null;
                 }),
+                // New time: the same
                 onTimeChanged: (t) => setState(() {
                   _time = t;
                   _timeError = null;
                 }),
+                // New duration: the same
                 onDurationChanged: (m) => setState(() => _duration = m),
               ),
               _Price(
@@ -294,10 +330,14 @@ class _RequestFormState extends ConsumerState<_RequestForm> {
                 StatusBanner(key: const Key('request.error'), message: _error!),
               ],
               const SizedBox(height: AppSpacing.lg),
+              // Send request button
+              // The button at the end of the form
               PrimaryButton(
                 key: const Key('request.send'),
                 label: 'Send request',
+                // While sending, it shows a small loading circle
                 loading: _sending,
+                // On tap: run the function _send()
                 onPressed: _send,
               ),
             ],

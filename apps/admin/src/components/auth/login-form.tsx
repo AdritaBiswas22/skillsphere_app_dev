@@ -61,9 +61,13 @@ export function LoginForm() {
     if (auth.status === "signed-in") router.replace(next);
   }, [auth.status, next, router]);
 
+  // Sign in button: what it does
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    // Do not load the page again
     event.preventDefault();
+    // Stop a double click
     if (submitting.current) return;
+    // Check: is there an email and a password?
     const errors = validate(email, password);
     setFieldErrors(errors);
     setFormError(null);
@@ -72,10 +76,14 @@ export function LoginForm() {
     submitting.current = true;
     setPending(true);
     try {
+      // Sign in on the server
       await getAuthClient().signIn(email.trim(), password);
+      // Remove the password from the memory
       setPassword("");
+      // Open the dashboard
       router.replace(next);
     } catch (error) {
+      // Wrong data: show an error
       setFormError(
         signInErrorMessage(
           error instanceof AuthError ? error.kind : "unexpected",
@@ -206,8 +214,12 @@ export function LoginForm() {
             )}
           </div>
 
+          {/* Sign in button */}
+          {/* A submit button. It is off while signing in */}
           <Button type="submit" size="lg" disabled={pending}>
+            {/* The small turning icon */}
             {pending && <Loader2 className="animate-spin" aria-hidden />}
+            {/* The text changes while waiting */}
             {pending ? "Signing in…" : "Sign in"}
           </Button>
         </form>
